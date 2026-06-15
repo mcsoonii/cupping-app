@@ -1,7 +1,7 @@
 import { BottomNav } from './BottomNav.jsx';
 import { Header } from './Header.jsx';
 
-export function AppShell({ screen, activeSample, onNavigate, children, overlay }) {
+export function AppShell({ screen, authMode = false, activeSample, activeThreadSample, onNavigate, children, overlay }) {
   return (
     <main className="stage">
       <div className="brand">
@@ -10,9 +10,9 @@ export function AppShell({ screen, activeSample, onNavigate, children, overlay }
       </div>
       <section className="phone" aria-label="CUPR mobile app">
         <div className="island" />
-        <Header screen={screen} activeSample={activeSample} onNavigate={onNavigate} />
+        {!authMode && <Header screen={screen} activeSample={activeSample} activeThreadSample={activeThreadSample} onNavigate={onNavigate} />}
         <div className="screen-scroll">{children}</div>
-        <BottomNav screen={screen} onNavigate={onNavigate} />
+        {!authMode && <BottomNav screen={screen} onNavigate={onNavigate} />}
         {overlay}
         <div className="home-indicator" />
       </section>

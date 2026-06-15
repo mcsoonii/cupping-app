@@ -1,8 +1,29 @@
 import { AvatarStack } from '../components/AvatarStack.jsx';
 
-export function ClassesScreen({ classes, scoreColor, onNavigate }) {
+export function ClassesScreen({ classes, currentUser, inviteCode, inviteStatus, scoreColor, onInviteCode, onJoinClass, onOpenClass, onNavigate }) {
   return (
     <div className="scroll-page">
+      <section className="account-strip">
+        <div>
+          <span>Signed in</span>
+          <strong>{currentUser.displayName}</strong>
+          <em>{currentUser.country}</em>
+        </div>
+        <i>{currentUser.initials}</i>
+      </section>
+
+      <section className="invite-panel">
+        <div>
+          <span>Join with invite</span>
+          <p>Use a class code or link from your host.</p>
+        </div>
+        <div className="invite-row">
+          <input value={inviteCode} onChange={(event) => onInviteCode(event.target.value)} placeholder="LOT12A" />
+          <button type="button" onClick={onJoinClass}>Join</button>
+        </div>
+        {inviteStatus && <em>{inviteStatus}</em>}
+      </section>
+
       <div className="section-label">Your classes</div>
       {classes.map((cls, index) => {
         const isActive = cls.status === 'active';
@@ -12,7 +33,7 @@ export function ClassesScreen({ classes, scoreColor, onNavigate }) {
 
         if (index === 0 && isActive) {
           return (
-            <button key={cls.id} className="class-card featured" type="button" onClick={() => onNavigate('session')}>
+            <button key={cls.id} className="class-card featured" type="button" onClick={() => onOpenClass(cls)}>
               <span className="top-line" />
               <span className="pill olive">Live</span>
               <h2>{cls.name}</h2>
@@ -31,7 +52,7 @@ export function ClassesScreen({ classes, scoreColor, onNavigate }) {
         }
 
         return (
-          <button key={cls.id} className="class-card compact" type="button" onClick={() => onNavigate(isActive ? 'session' : 'results')}>
+          <button key={cls.id} className="class-card compact" type="button" onClick={() => onOpenClass(cls)}>
             <div className="card-head">
               <div>
                 <h2>{cls.name}</h2>

@@ -10,9 +10,9 @@ const headerConfig = {
   archive: { title: 'Archive' },
 };
 
-export function Header({ screen, activeSample, onNavigate }) {
+export function Header({ screen, activeSample, activeThreadSample, onNavigate }) {
   const cfg = headerConfig[screen] || headerConfig.classes;
-  const title = screen === 'evaluation' ? `Sample ${activeSample}` : cfg.title;
+  const title = screen === 'evaluation' ? `Sample ${activeSample}` : screen === 'thread' ? `Sample ${activeThreadSample}` : cfg.title;
 
   return (
     <header className="app-header">

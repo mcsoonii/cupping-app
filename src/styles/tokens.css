@@ -10,6 +10,10 @@
   --olive-bg: rgba(138, 155, 96, 0.13);
   --amber: #c49458;
   --amber-bg: rgba(196, 148, 88, 0.12);
+  --flavor-color: var(--olive);
+  --flavor-bg: rgba(138, 155, 96, 0.2);
+  --flavor-selected-bg: rgba(138, 155, 96, 0.32);
+  --flavor-border: rgba(138, 155, 96, 0.58);
   --text-1: #ede9e3;
   --text-2: rgba(237, 233, 227, 0.57);
   --text-3: rgba(237, 233, 227, 0.32);

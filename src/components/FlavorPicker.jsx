@@ -1,4 +1,4 @@
-import { favoriteFlavors, flavorCats, recentFlavors } from '../data/flavorTaxonomy.js';
+import { favoriteFlavors, flavorCats, flavorStyleVars, recentFlavors } from '../data/flavorTaxonomy.js';
 import { FlavorChip } from './FlavorChip.jsx';
 
 export function FlavorPicker({ state, selectedFlavors, onClose, onSearch, onCategory, onSubcategory, onToggleFlavor, onSetIntensity, onRemoveFlavor }) {
@@ -19,11 +19,14 @@ export function FlavorPicker({ state, selectedFlavors, onClose, onSearch, onCate
   const row = (name) => {
     const selected = selectedMap.get(name);
     return (
-      <div className={`flavor-row ${selected ? 'selected' : ''}`} key={name}>
+      <div className={`flavor-row ${selected ? 'selected' : ''}`} key={name} style={flavorStyleVars(name)}>
         <button className="check" type="button" onClick={() => onToggleFlavor(name)} aria-label={`Toggle ${name}`}>
           {selected && '✓'}
         </button>
-        <button className="flavor-name" type="button" onClick={() => onToggleFlavor(name)}>{name}</button>
+        <button className="flavor-name" type="button" onClick={() => onToggleFlavor(name)}>
+          <i className="flavor-dot" aria-hidden="true" />
+          <span>{name}</span>
+        </button>
         {selected && (
           <div className="intensity-buttons">
             {[1, 2, 3].map((dot) => (

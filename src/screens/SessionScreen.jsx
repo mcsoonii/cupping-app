@@ -1,13 +1,18 @@
 import { Avatar } from '../components/AvatarStack.jsx';
+import { CuppingTimer } from '../components/CuppingTimer.jsx';
 
-export function SessionScreen({ samples, scoreColor, setActiveSample, onNavigate }) {
+export function SessionScreen({ activeClass, users, samples, scoreColor, timerPresets, setActiveSample, onNavigate }) {
+  const participantIds = activeClass?.participants || [];
+
   return (
     <div className="scroll-page">
       <div className="live-row">
         <i />
-        <span><strong>4 </strong>participants active</span>
+        <span><strong>{participantIds.length} </strong>participants active</span>
         <code>14:32</code>
       </div>
+
+      <CuppingTimer presets={timerPresets} />
 
       <section className="panel">
         <div className="progress-meta">
@@ -33,20 +38,20 @@ export function SessionScreen({ samples, scoreColor, setActiveSample, onNavigate
       </div>
 
       <div className="quick-actions">
-        <button type="button" onClick={() => onNavigate('chat')}>Chat</button>
+        <button type="button" onClick={() => onNavigate('chat')}>Class Chat</button>
         <button type="button" onClick={() => onNavigate('results')}>Results</button>
         <button type="button" onClick={() => onNavigate('setup')}>Setup</button>
       </div>
 
       <section className="panel">
         <div className="section-label in-panel">Participants</div>
-        {['James T.', 'Mei L.', 'Arjun P.', 'Sofia C.'].map((name, index) => {
-          const done = [3, 3, 2, 2][index];
-          const initials = ['JT', 'ML', 'AP', 'SC'][index];
+        {participantIds.map((userId, index) => {
+          const user = users[userId];
+          const done = [3, 3, 2, 2, 1][index] || 0;
           return (
-            <div className="participant-row" key={name}>
-              <Avatar initials={initials} index={index} />
-              <span>{name}{index === 0 ? ' · Host' : ''}</span>
+            <div className="participant-row" key={userId}>
+              <Avatar initials={user?.initials || '?'} index={index} />
+              <span>{user?.displayName || 'Participant'}{userId === activeClass.hostUserId ? ' · Host' : ''}</span>
               <strong>{done}/6</strong>
             </div>
           );
