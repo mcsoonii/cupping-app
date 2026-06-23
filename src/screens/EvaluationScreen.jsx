@@ -1,17 +1,35 @@
 import { FlavorChip } from '../components/FlavorChip.jsx';
 import { ScoreSlider } from '../components/ScoreSlider.jsx';
 
-export function EvaluationScreen({ activeSample, attrs, scores, selectedFlavors, qualities, total, scoreColor, onScore, onQuality, onRemoveFlavor, onOpenFlavorPicker, onNavigate }) {
+export function EvaluationScreen({ activeClass, activeSample, sample, evaluation, attrs, scores, selectedFlavors, qualities, total, scoreColor, onScore, onQuality, onRemoveFlavor, onOpenFlavorPicker, onNavigate }) {
+  const metadata = sample?.metadata || {};
+  const isBlindLocked = evaluation?.blindMode !== false && !evaluation?.revealTime;
+  const descriptive = evaluation?.descriptive;
+  const affective = evaluation?.affective;
+  const discussion = evaluation?.discussion;
+
   return (
     <div className="scroll-page">
       <div className="eval-hero">
         <div className="sample-badge">{activeSample}</div>
         <div>
           <h2>Sample {activeSample}</h2>
-          <p>Ethiopia Natural · Lot 12A</p>
+          <p>{activeClass.name}</p>
         </div>
         <strong style={{ color: scoreColor(Number(total)) }}>{total}<span>/ 100</span></strong>
       </div>
+
+      <section className="panel research-panel">
+        <div className="section-label in-panel">Sample metadata</div>
+        <div className="research-grid">
+          <span><b>Blind</b>{metadata.blindCode || activeSample}</span>
+          <span><b>Origin</b>{isBlindLocked ? 'Hidden' : metadata.country || '-'}</span>
+          <span><b>Process</b>{isBlindLocked ? 'Hidden' : metadata.process || '-'}</span>
+          <span><b>Rest</b>{isBlindLocked ? 'Hidden' : `${metadata.daysOffRoast ?? '-'} days`}</span>
+        </div>
+        <p>{isBlindLocked ? 'Blind mode active. Identifying sample details unlock after reveal.' : `${metadata.coffeeName || 'Undisclosed'} · ${metadata.region || 'Region TBD'} · batch ${metadata.roastBatchId || '-'}`}</p>
+        {!isBlindLocked && metadata.issueFlag && <em>Shipping / staling issue flagged</em>}
+      </section>
 
       <div className="score-list">
         {attrs.map((attr) => (
@@ -39,6 +57,30 @@ export function EvaluationScreen({ activeSample, attrs, scores, selectedFlavors,
         ) : (
           <p className="empty-copy">No flavor notes yet</p>
         )}
+      </section>
+
+      <section className="panel research-panel">
+        <div className="section-label in-panel">Descriptive data</div>
+        <div className="research-grid">
+          <span><b>Primary</b>{descriptive?.primaryDescriptor || selectedFlavors[0]?.name || '-'}</span>
+          <span><b>Intensity</b>{descriptive?.descriptorIntensity || 2}/3</span>
+          <span><b>Confidence</b>{descriptive ? `${Math.round(descriptive.confidence * 100)}%` : 'Not set'}</span>
+          <span><b>Defects</b>{descriptive?.defects?.length ? descriptive.defects.join(', ') : 'None'}</span>
+        </div>
+        <p>{discussion?.sampleComments || descriptive?.flavor || 'Use flavor notes and descriptors to separate sensory description from preference scoring.'}</p>
+      </section>
+
+      <section className="panel research-panel">
+        <div className="section-label in-panel">Affective / 9-point</div>
+        <div className="score-strip compact">
+          {[
+            ['Aroma', affective?.ninePoint?.aroma],
+            ['Flavor', affective?.ninePoint?.flavor],
+            ['Balance', affective?.ninePoint?.balance],
+            ['Pref', affective?.ninePoint?.preference],
+          ].map(([label, value]) => <span key={label}><b>{value || '-'}</b>{label}</span>)}
+        </div>
+        <p>Impression scores are stored separately from descriptive sensory notes for later profile and agreement analysis.</p>
       </section>
 
       <div className="descriptor-area">

@@ -3,6 +3,9 @@ import { CuppingTimer } from '../components/CuppingTimer.jsx';
 
 export function SessionScreen({ activeClass, users, samples, scoreColor, timerPresets, setActiveSample, onNavigate }) {
   const participantIds = activeClass?.participants || [];
+  const completeCount = samples.filter((sample) => sample.status === 'complete').length;
+  const activeOrNext = samples.find((sample) => sample.status === 'active') || samples.find((sample) => sample.status === 'pending') || samples[0];
+  const progress = samples.length ? (completeCount / samples.length) * 100 : 0;
 
   return (
     <div className="scroll-page">
@@ -17,9 +20,9 @@ export function SessionScreen({ activeClass, users, samples, scoreColor, timerPr
       <section className="panel">
         <div className="progress-meta">
           <span>Progress</span>
-          <span>3 / 6 samples</span>
+          <span>{completeCount} / {samples.length} samples</span>
         </div>
-        <div className="progress-bar"><span style={{ width: '50%' }} /></div>
+        <div className="progress-bar"><span style={{ width: `${progress}%` }} /></div>
         <div className="sample-grid">
           {samples.map((sample) => (
             <button key={sample.id} className={`sample-tile ${sample.status}`} type="button" onClick={() => {
@@ -34,7 +37,10 @@ export function SessionScreen({ activeClass, users, samples, scoreColor, timerPr
       </section>
 
       <div className="page-pad tight">
-        <button className="primary-action" type="button" onClick={() => onNavigate('samples')}><b>C</b> Continue Evaluation</button>
+        <button className="primary-action" type="button" onClick={() => {
+          if (activeOrNext) setActiveSample(activeOrNext.id);
+          onNavigate('samples');
+        }}><b>{activeOrNext?.id || '-'}</b> Continue Evaluation</button>
       </div>
 
       <div className="quick-actions">
@@ -47,12 +53,12 @@ export function SessionScreen({ activeClass, users, samples, scoreColor, timerPr
         <div className="section-label in-panel">Participants</div>
         {participantIds.map((userId, index) => {
           const user = users[userId];
-          const done = [3, 3, 2, 2, 1][index] || 0;
+          const done = Math.min(completeCount + (index < 2 ? 1 : 0), samples.length);
           return (
             <div className="participant-row" key={userId}>
               <Avatar initials={user?.initials || '?'} index={index} />
               <span>{user?.displayName || 'Participant'}{userId === activeClass.hostUserId ? ' · Host' : ''}</span>
-              <strong>{done}/6</strong>
+              <strong>{done}/{samples.length}</strong>
             </div>
           );
         })}

@@ -1,9 +1,24 @@
+export const profileOptions = {
+  genderIdentities: ['Prefer not to say', 'Woman', 'Man', 'Non-binary', 'Self-described'],
+  ageBands: ['Prefer not to say', '18-24', '25-34', '35-44', '45-54', '55+'],
+  languages: ['English', 'Korean', 'Spanish', 'Portuguese', 'Japanese'],
+  roles: ['Roaster', 'Barista', 'QC', 'Trainer', 'Cafe owner', 'Enthusiast'],
+  experienceLevels: ['Less than 1 year', '1-3 years', '3-5 years', '5+ years'],
+  certifications: ['Q Grader', 'SCA training', 'Internal calibration experience', 'None'],
+};
+
+export const setupOptions = {
+  waterTypes: ['Bottled', 'Filtered', 'Custom recipe', 'Other'],
+  burrTypes: ['Conical', 'Flat', 'Hybrid', 'Unknown'],
+  cupMaterials: ['Ceramic', 'Glass', 'Porcelain', 'Other'],
+};
+
 export const users = {
-  u1: { id: 'u1', emailOrPhone: 'james@example.com', displayName: 'James T.', country: 'United Kingdom', experienceLevel: 'Q Grader', profileImage: null, initials: 'JT' },
-  u2: { id: 'u2', emailOrPhone: 'mei@example.com', displayName: 'Mei L.', country: 'South Korea', experienceLevel: 'Advanced', profileImage: null, initials: 'ML' },
-  u3: { id: 'u3', emailOrPhone: 'arjun@example.com', displayName: 'Arjun P.', country: 'India', experienceLevel: 'Intermediate', profileImage: null, initials: 'AP' },
-  u4: { id: 'u4', emailOrPhone: 'sofia@example.com', displayName: 'Sofia C.', country: 'Colombia', experienceLevel: 'Advanced', profileImage: null, initials: 'SC' },
-  u5: { id: 'u5', emailOrPhone: 'you@example.com', displayName: 'You', country: 'United States', experienceLevel: 'Intermediate', profileImage: null, initials: 'Y' },
+  u1: { id: 'u1', emailOrPhone: 'james@example.com', displayName: 'James T.', country: 'United Kingdom', regionCity: 'London', language: 'English', genderIdentity: 'Prefer not to say', ageBand: '35-44', role: 'Trainer', experienceLevel: '5+ years', certification: 'Q Grader', profileImage: null, initials: 'JT' },
+  u2: { id: 'u2', emailOrPhone: 'mei@example.com', displayName: 'Mei L.', country: 'South Korea', regionCity: 'Seoul', language: 'Korean', genderIdentity: 'Woman', ageBand: '25-34', role: 'QC', experienceLevel: '3-5 years', certification: 'SCA training', profileImage: null, initials: 'ML' },
+  u3: { id: 'u3', emailOrPhone: 'arjun@example.com', displayName: 'Arjun P.', country: 'India', regionCity: 'Bengaluru', language: 'English', genderIdentity: 'Man', ageBand: '25-34', role: 'Roaster', experienceLevel: '1-3 years', certification: 'Internal calibration experience', profileImage: null, initials: 'AP' },
+  u4: { id: 'u4', emailOrPhone: 'sofia@example.com', displayName: 'Sofia C.', country: 'Colombia', regionCity: 'Bogota', language: 'Spanish', genderIdentity: 'Woman', ageBand: '35-44', role: 'Barista', experienceLevel: '3-5 years', certification: 'SCA training', profileImage: null, initials: 'SC' },
+  u5: { id: 'u5', emailOrPhone: 'you@example.com', displayName: 'You', country: 'United States', regionCity: 'Los Angeles', language: 'English', genderIdentity: 'Prefer not to say', ageBand: '25-34', role: 'Enthusiast', experienceLevel: '1-3 years', certification: 'Internal calibration experience', profileImage: null, initials: 'Y' },
 };
 
 export const classes = [
@@ -12,14 +27,58 @@ export const classes = [
   { id: 'c3', sessionId: 's3', chatRoomId: 'chat-c3', inviteCode: 'KENYAA', name: 'Kenya AA Cooperative', hostUserId: 'u2', date: 'Jun 5', status: 'past', samples: 8, done: 8, participants: ['u2', 'u5', 'u4', 'u3'], role: 'participant', avg: 87.2 },
 ];
 
-export const samples = [
-  { id: 'A', threadId: 'thread-c1-A', status: 'complete', score: 84.25, flavors: ['Blueberry', 'Caramel'] },
-  { id: 'B', threadId: 'thread-c1-B', status: 'complete', score: 86.5, flavors: ['Black Cherry', 'Dark Chocolate'] },
-  { id: 'C', threadId: 'thread-c1-C', status: 'active', score: null, flavors: [] },
-  { id: 'D', threadId: 'thread-c1-D', status: 'pending', score: null },
-  { id: 'E', threadId: 'thread-c1-E', status: 'pending', score: null },
-  { id: 'F', threadId: 'thread-c1-F', status: 'pending', score: null },
-];
+const sample = (id, classId, status, score, flavors, metadata) => ({
+  id,
+  classId,
+  threadId: `thread-${classId}-${id}`,
+  status,
+  score,
+  flavors,
+  metadata: {
+    sampleCode: `${classId.toUpperCase()}-${id}`,
+    blindCode: id,
+    coffeeName: 'Undisclosed',
+    country: '',
+    region: '',
+    producerFarm: '',
+    variety: '',
+    process: '',
+    harvestYear: '2025',
+    roastDate: '',
+    roastLevel: '',
+    roastBatchId: '',
+    shippingDate: '',
+    receivedDate: '',
+    openedDate: '',
+    cuppingDate: '',
+    daysOffRoast: null,
+    storageCondition: 'Sealed valve bag',
+    issueFlag: false,
+    ...metadata,
+  },
+});
+
+export const samplesByClass = {
+  c1: [
+    sample('A', 'c1', 'complete', 84.25, ['Blueberry', 'Caramel'], { coffeeName: 'Ethiopia Guji Natural', country: 'Ethiopia', region: 'Guji', producerFarm: 'Lot 12A', variety: 'Heirloom', process: 'Natural', roastDate: '2026-06-10', roastLevel: 'Light', roastBatchId: 'R-0610-A', cuppingDate: '2026-06-15', daysOffRoast: 5 }),
+    sample('B', 'c1', 'complete', 86.5, ['Black Cherry', 'Dark Chocolate'], { coffeeName: 'Yirgacheffe Kochere', country: 'Ethiopia', region: 'Yirgacheffe', producerFarm: 'Kochere Cooperative', variety: 'Heirloom', process: 'Natural', roastDate: '2026-06-10', roastLevel: 'Light', roastBatchId: 'R-0610-B', cuppingDate: '2026-06-15', daysOffRoast: 5 }),
+    sample('C', 'c1', 'active', null, [], { coffeeName: 'Ethiopia Natural Control', country: 'Ethiopia', region: 'Sidama', process: 'Natural', roastDate: '2026-06-11', daysOffRoast: 4 }),
+    sample('D', 'c1', 'pending', null, [], { country: 'Ethiopia', process: 'Natural' }),
+    sample('E', 'c1', 'pending', null, [], { country: 'Ethiopia', process: 'Natural' }),
+    sample('F', 'c1', 'pending', null, [], { country: 'Ethiopia', process: 'Natural' }),
+  ],
+  c2: [
+    sample('A', 'c2', 'pending', null, [], { coffeeName: 'Brazil Washed', country: 'Brazil', region: 'Minas Gerais', process: 'Washed', roastDate: '2026-06-14', roastLevel: 'Medium', roastBatchId: 'BRZ-W-01', daysOffRoast: 4 }),
+    sample('B', 'c2', 'pending', null, [], { coffeeName: 'Brazil Natural', country: 'Brazil', region: 'Minas Gerais', process: 'Natural', roastDate: '2026-06-14', roastLevel: 'Medium', roastBatchId: 'BRZ-N-01', daysOffRoast: 4 }),
+    sample('C', 'c2', 'pending', null, [], { coffeeName: 'Brazil Pulped Natural', country: 'Brazil', region: 'Cerrado Mineiro', process: 'Pulped natural', roastDate: '2026-06-14', daysOffRoast: 4 }),
+    sample('D', 'c2', 'pending', null, [], { coffeeName: 'Brazil Control', country: 'Brazil', region: 'Sul de Minas', process: 'Natural', roastDate: '2026-06-14', daysOffRoast: 4 }),
+  ],
+  c3: [
+    sample('A', 'c3', 'complete', 87.2, ['Blackcurrant', 'Grapefruit'], { coffeeName: 'Kenya AA Cooperative', country: 'Kenya', region: 'Nyeri', process: 'Washed', roastDate: '2026-05-31', daysOffRoast: 5 }),
+  ],
+};
+
+export const samples = samplesByClass.c1;
 
 export const attrs = [
   { id: 'fragrance', label: 'Fragrance / Aroma' },
@@ -38,6 +97,290 @@ export const timerPresets = [
   { id: 'first', label: 'First Taste', detail: 'Hot evaluation pass', duration: 480 },
   { id: 'later', label: 'Later Check', detail: 'Warm and cooling passes', duration: 600 },
 ];
+
+export const sessionSetups = {
+  'c1:u5': {
+    classId: 'c1',
+    userId: 'u5',
+    grinderBrand: 'Comandante',
+    grinderModel: 'C40',
+    burrType: 'Conical',
+    grindSetting: '25 clicks',
+    waterType: 'Bottled',
+    waterBrandRecipe: 'Evian',
+    waterChemistry: { tds: 290, hardness: 170, alkalinity: 120 },
+    coffeeDose: 10.5,
+    waterAmount: 150,
+    cupCount: 5,
+    waterTemperature: 93,
+    cupMaterial: 'Ceramic',
+    cupVolume: 200,
+    roomTemperature: 22,
+    roomHumidity: 48,
+    timing: {
+      pourStartTime: '14:03',
+      breakTime: '14:07',
+      firstTastingTime: '14:12',
+      laterTastingCheckpoints: ['14:22', '14:34'],
+    },
+  },
+  'c2:u5': {
+    classId: 'c2',
+    userId: 'u5',
+    grinderBrand: 'EK',
+    grinderModel: '43',
+    burrType: 'Flat',
+    grindSetting: '8.5',
+    waterType: 'Filtered',
+    waterBrandRecipe: 'Cafe filtered',
+    waterChemistry: { tds: 95, hardness: 60, alkalinity: 35 },
+    coffeeDose: 10,
+    waterAmount: 150,
+    cupCount: 5,
+    waterTemperature: 93,
+    cupMaterial: 'Porcelain',
+    cupVolume: 200,
+    roomTemperature: 21,
+    roomHumidity: 45,
+    timing: {
+      pourStartTime: '',
+      breakTime: '',
+      firstTastingTime: '',
+      laterTastingCheckpoints: [],
+    },
+  },
+};
+
+export const timerLogs = {
+  c1: [
+    { phaseId: 'prep', label: 'Setup', startedAt: '14:00', endedAt: '14:03', durationSeconds: 180 },
+    { phaseId: 'pour', label: 'Pour Start', startedAt: '14:03', endedAt: '14:07', durationSeconds: 240 },
+    { phaseId: 'break', label: 'Break', startedAt: '14:07', endedAt: '14:08', durationSeconds: 60 },
+    { phaseId: 'first', label: 'First Taste', startedAt: '14:12', endedAt: null, durationSeconds: 480 },
+  ],
+};
+
+export const evaluationRecords = {
+  'c1:A:u5': {
+    id: 'eval-c1-A-u5',
+    classId: 'c1',
+    sampleId: 'A',
+    userId: 'u5',
+    blindMode: true,
+    revealTime: null,
+    evaluationOrder: 1,
+    sampleOrder: 1,
+    evaluatorExperienceTier: '1-3 years',
+    calibrationParticipation: true,
+    timestamps: { startedAt: '14:10', submittedAt: '14:18', revisedAt: null },
+    descriptive: {
+      aromaFragrance: 'Blueberry, caramel, light florals',
+      flavor: 'Soft berry and brown sugar',
+      aftertaste: 'Medium, sweet finish',
+      acidityType: 'Bright',
+      sweetnessType: 'Caramelized',
+      bodyMouthfeel: 'Round',
+      defects: [],
+      flavorNotes: [{ name: 'Blueberry', intensity: 2 }, { name: 'Caramel', intensity: 2 }],
+      descriptorIntensity: 2,
+      primaryDescriptor: 'Blueberry',
+      confidence: 0.78,
+    },
+    affective: {
+      aromaFragranceImpression: 8,
+      flavorAftertasteImpression: 8,
+      acidityImpression: 8,
+      sweetnessImpression: 8,
+      mouthfeelImpression: 7,
+      overallQualityImpression: 8,
+      ninePoint: { aroma: 7, flavor: 8, balance: 7, preference: 8 },
+    },
+    discussion: {
+      sampleComments: 'Clean but less complex than B.',
+      disagreementMarkers: [],
+      agreementNotes: ['berry descriptor aligned'],
+      hostNotes: [],
+    },
+    editHistory: [{ type: 'original', at: '14:18', changedFields: [] }],
+  },
+  'c1:B:u5': {
+    id: 'eval-c1-B-u5',
+    classId: 'c1',
+    sampleId: 'B',
+    userId: 'u5',
+    blindMode: true,
+    revealTime: null,
+    evaluationOrder: 2,
+    sampleOrder: 2,
+    evaluatorExperienceTier: '1-3 years',
+    calibrationParticipation: true,
+    timestamps: { startedAt: '14:14', submittedAt: '14:22', revisedAt: '14:24' },
+    descriptive: {
+      aromaFragrance: 'Black cherry, jasmine, cocoa',
+      flavor: 'Layered fruit and dark chocolate',
+      aftertaste: 'Long cocoa finish',
+      acidityType: 'Winey',
+      sweetnessType: 'Brown sugar',
+      bodyMouthfeel: 'Silky',
+      defects: [],
+      flavorNotes: [{ name: 'Black Cherry', intensity: 2 }, { name: 'Dark Chocolate', intensity: 3 }, { name: 'Bergamot', intensity: 1 }],
+      descriptorIntensity: 3,
+      primaryDescriptor: 'Black Cherry',
+      confidence: 0.84,
+    },
+    affective: {
+      aromaFragranceImpression: 9,
+      flavorAftertasteImpression: 9,
+      acidityImpression: 8,
+      sweetnessImpression: 8,
+      mouthfeelImpression: 8,
+      overallQualityImpression: 9,
+      ninePoint: { aroma: 8, flavor: 9, balance: 8, preference: 9 },
+    },
+    discussion: {
+      sampleComments: 'Best of the set; strong agreement on dark fruit.',
+      disagreementMarkers: ['acidity intensity'],
+      agreementNotes: ['black cherry', 'cocoa finish'],
+      hostNotes: ['High-altitude acidity is expected'],
+    },
+    editHistory: [
+      { type: 'original', at: '14:22', changedFields: [] },
+      { type: 'revision', at: '14:24', changedFields: ['primaryDescriptor', 'confidence'] },
+    ],
+  },
+};
+
+export const analyticsByClass = {
+  c1: {
+    classAverage: 85.4,
+    participantVariance: 1.18,
+    agreementScore: 0.74,
+    disagreementScore: 0.26,
+    sampleAverages: [
+      { sampleId: 'B', average: 86.5, rank: 1, spread: 1.4 },
+      { sampleId: 'A', average: 84.3, rank: 2, spread: 0.9 },
+      { sampleId: 'C', average: null, rank: null, spread: null },
+    ],
+    attributeVariance: [
+      { attribute: 'Acidity', variance: 1.35, high: 8.8, low: 7.2 },
+      { attribute: 'Aftertaste', variance: 1.08, high: 8.6, low: 7.4 },
+      { attribute: 'Body', variance: 0.82, high: 8.0, low: 7.1 },
+      { attribute: 'Overall', variance: 0.64, high: 8.8, low: 8.0 },
+      { attribute: 'Sweetness', variance: 0.48, high: 8.4, low: 7.8 },
+    ],
+    participantComparisons: [
+      { userId: 'u1', average: 85.6, delta: 0.2, tendency: 'Calibrated' },
+      { userId: 'u2', average: 86.5, delta: 1.1, tendency: 'Scores fruit higher' },
+      { userId: 'u5', average: 85.4, delta: 0.0, tendency: 'Near class mean' },
+      { userId: 'u4', average: 83.3, delta: -2.1, tendency: 'Stricter on balance' },
+    ],
+    descriptorBySample: [
+      {
+        sampleId: 'A',
+        shared: [{ name: 'Blueberry', count: 3 }, { name: 'Caramel', count: 2 }],
+        divergent: [{ name: 'Floral', count: 1 }, { name: 'Citrus peel', count: 1 }],
+      },
+      {
+        sampleId: 'B',
+        shared: [{ name: 'Black Cherry', count: 4 }, { name: 'Dark Chocolate', count: 3 }],
+        divergent: [{ name: 'Bergamot', count: 2 }, { name: 'Jasmine', count: 1 }],
+      },
+    ],
+    agreementSummary: {
+      mostAgreedSample: 'A',
+      mostDivisiveSample: 'B',
+      widestSpreadAttributes: ['Acidity', 'Aftertaste'],
+    },
+    descriptorFrequency: [
+      ['Black Cherry', 4],
+      ['Dark Chocolate', 3],
+      ['Bergamot', 2],
+      ['Blueberry', 2],
+    ],
+    profileSegmentComparisons: [
+      { segment: 'Q Grader / Trainer', average: 86.1 },
+      { segment: '1-3 years', average: 85.2 },
+    ],
+    regionComparisons: [
+      { region: 'Seoul', average: 86.0 },
+      { region: 'Los Angeles', average: 85.4 },
+    ],
+    restDayTrend: '5 days off roast trending highest for fruit clarity',
+    shippingDelayTrend: 'No shipping damage flags in active set',
+    repeatedSampleComparison: 'No repeated sample in this class',
+    repeatedUserTendency: 'You trend +0.3 on body and -0.2 on acidity vs class mean',
+  },
+  c2: {
+    classAverage: null,
+    participantVariance: null,
+    agreementScore: null,
+    disagreementScore: null,
+    sampleAverages: [],
+    attributeVariance: [],
+    participantComparisons: [],
+    descriptorBySample: [],
+    agreementSummary: null,
+    descriptorFrequency: [],
+    profileSegmentComparisons: [],
+    regionComparisons: [],
+    restDayTrend: 'Pending evaluations',
+    shippingDelayTrend: 'Pending sample receipt checks',
+    repeatedSampleComparison: 'Planned washed vs natural comparison',
+    repeatedUserTendency: 'Not enough data yet',
+  },
+  c3: {
+    classAverage: 87.2,
+    participantVariance: 0.72,
+    agreementScore: 0.81,
+    disagreementScore: 0.19,
+    sampleAverages: [
+      { sampleId: 'A', average: 87.2, rank: 1, spread: 0.8 },
+    ],
+    attributeVariance: [
+      { attribute: 'Acidity', variance: 0.84, high: 8.9, low: 8.1 },
+      { attribute: 'Aftertaste', variance: 0.62, high: 8.7, low: 8.1 },
+      { attribute: 'Body', variance: 0.42, high: 8.1, low: 7.7 },
+      { attribute: 'Sweetness', variance: 0.36, high: 8.4, low: 8.0 },
+      { attribute: 'Overall', variance: 0.28, high: 8.9, low: 8.5 },
+    ],
+    participantComparisons: [
+      { userId: 'u2', average: 87.8, delta: 0.6, tendency: 'Higher on acidity' },
+      { userId: 'u5', average: 87.1, delta: -0.1, tendency: 'Near class mean' },
+      { userId: 'u4', average: 86.8, delta: -0.4, tendency: 'Stricter on aftertaste' },
+      { userId: 'u3', average: 87.0, delta: -0.2, tendency: 'Near class mean' },
+    ],
+    descriptorBySample: [
+      {
+        sampleId: 'A',
+        shared: [{ name: 'Blackcurrant', count: 4 }, { name: 'Grapefruit', count: 3 }],
+        divergent: [{ name: 'Tomato leaf', count: 1 }, { name: 'Honey', count: 1 }],
+      },
+    ],
+    agreementSummary: {
+      mostAgreedSample: 'A',
+      mostDivisiveSample: 'A',
+      widestSpreadAttributes: ['Acidity', 'Aftertaste'],
+    },
+    descriptorFrequency: [
+      ['Blackcurrant', 4],
+      ['Grapefruit', 3],
+      ['Honey', 1],
+      ['Tomato leaf', 1],
+    ],
+    profileSegmentComparisons: [
+      { segment: 'QC / Trainer', average: 87.7 },
+      { segment: '1-3 years', average: 87.0 },
+    ],
+    regionComparisons: [
+      { region: 'Seoul', average: 87.8 },
+      { region: 'Los Angeles', average: 87.1 },
+    ],
+    restDayTrend: '5 days off roast showed high clarity',
+    shippingDelayTrend: 'No issue flags reported',
+    repeatedSampleComparison: 'Single-sample calibration class',
+    repeatedUserTendency: 'You trend -0.1 vs class mean',
+  },
+};
 
 export const classChatRooms = {
   'chat-c1': {

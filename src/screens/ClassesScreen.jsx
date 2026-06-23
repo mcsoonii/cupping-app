@@ -1,6 +1,6 @@
 import { AvatarStack } from '../components/AvatarStack.jsx';
 
-export function ClassesScreen({ classes, currentUser, inviteCode, inviteStatus, scoreColor, onInviteCode, onJoinClass, onOpenClass, onNavigate }) {
+export function ClassesScreen({ classes, currentUser, inviteCode, inviteStatus, inviteError, scoreColor, onInviteCode, onJoinClass, onLogout, onOpenClass, onNavigate }) {
   return (
     <div className="scroll-page">
       <section className="account-strip">
@@ -9,19 +9,21 @@ export function ClassesScreen({ classes, currentUser, inviteCode, inviteStatus, 
           <strong>{currentUser.displayName}</strong>
           <em>{currentUser.country}</em>
         </div>
+        <button type="button" onClick={onLogout}>Log out</button>
         <i>{currentUser.initials}</i>
       </section>
 
-      <section className="invite-panel">
+      <section className={`invite-panel ${inviteError ? 'has-error' : ''}`}>
         <div>
           <span>Join with invite</span>
           <p>Use a class code or link from your host.</p>
         </div>
         <div className="invite-row">
-          <input value={inviteCode} onChange={(event) => onInviteCode(event.target.value)} placeholder="LOT12A" />
+          <input value={inviteCode} aria-invalid={Boolean(inviteError)} onChange={(event) => onInviteCode(event.target.value)} placeholder="LOT12A" />
           <button type="button" onClick={onJoinClass}>Join</button>
         </div>
-        {inviteStatus && <em>{inviteStatus}</em>}
+        {inviteError && <em className="invite-error">{inviteError}</em>}
+        {!inviteError && inviteStatus && <em>{inviteStatus}</em>}
       </section>
 
       <div className="section-label">Your classes</div>

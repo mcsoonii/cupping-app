@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppShell } from '../components/AppShell.jsx';
 import { FlavorPicker } from '../components/FlavorPicker.jsx';
-import { attrs, classChatRooms, classes as initialClasses, history, sampleThreads, samples, timerPresets, users as initialUsers } from '../data/mockData.js';
+import { analyticsByClass, attrs, classChatRooms, classes as initialClasses, evaluationRecords, history, samplesByClass, sampleThreads, sessionSetups as initialSessionSetups, setupOptions, timerLogs, timerPresets, users as initialUsers } from '../data/mockData.js';
+import { createAccountWithProfile, initializeLocalAuth, loginWithPassword, logout as clearStoredSession, persistClasses, persistSessionSetups } from '../lib/authStore.js';
+import { hasErrors, validateInvite, validateLogin, validateProfile, validateSessionSetup, validateSignup } from '../lib/validation.js';
 import { ArchiveScreen } from '../screens/ArchiveScreen.jsx';
 import { LoginScreen, ProfileSetupScreen, SignupScreen, WelcomeScreen } from '../screens/AuthScreens.jsx';
 import { ChatScreen } from '../screens/ChatScreen.jsx';
@@ -35,13 +37,32 @@ function initialsFor(name) {
 
 export default function App() {
   const [screen, setScreen] = useState('welcome');
+  const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authFieldErrors, setAuthFieldErrors] = useState({});
   const [users, setUsers] = useState(initialUsers);
   const [currentUser, setCurrentUser] = useState(null);
-  const [accountDraft, setAccountDraft] = useState({ emailOrPhone: '', password: '', displayName: '', country: 'United States', experienceLevel: 'Intermediate' });
+  const [accountDraft, setAccountDraft] = useState({
+    emailOrPhone: '',
+    password: '',
+    displayName: '',
+    country: 'United States',
+    regionCity: '',
+    language: 'English',
+    genderIdentity: 'Prefer not to say',
+    ageBand: 'Prefer not to say',
+    role: 'Enthusiast',
+    experienceLevel: '1-3 years',
+    certification: 'None',
+  });
   const [classes, setClasses] = useState(initialClasses);
+  const [sessionSetups, setSessionSetups] = useState(initialSessionSetups);
   const [activeClassId, setActiveClassId] = useState('c1');
   const [inviteCode, setInviteCode] = useState('');
   const [inviteStatus, setInviteStatus] = useState('');
+  const [inviteError, setInviteError] = useState('');
+  const [setupErrors, setSetupErrors] = useState({});
+  const [setupFormError, setSetupFormError] = useState('');
   const [activeSample, setActiveSample] = useState('C');
   const [activeThreadId, setActiveThreadId] = useState('thread-c1-B');
   const [scores, setScores] = useState(initialScores);
@@ -57,15 +78,54 @@ export default function App() {
   const total = (Object.values(scores).reduce((sum, value) => sum + value, 0) + 36).toFixed(2);
   const scoreColor = (score) => !score ? 'var(--text-3)' : score >= 85 ? 'var(--olive)' : score >= 80 ? 'var(--amber)' : 'rgba(200,80,70,0.9)';
 
+  useEffect(() => {
+    let active = true;
+
+    initializeLocalAuth({ initialUsers, initialClasses, initialSessionSetups }).then((state) => {
+      if (!active) return;
+      setUsers(state.users);
+      setClasses(state.classes);
+      setSessionSetups(state.sessionSetups);
+      setCurrentUser(state.currentUser);
+      setScreen(state.currentUser ? 'classes' : 'welcome');
+      setAuthReady(true);
+    }).catch(() => {
+      if (!active) return;
+      setAuthError('Could not restore your session.');
+      setAuthReady(true);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   function navigate(next) {
+    setAuthError('');
     setScreen(next);
   }
 
   function updateAccountDraft(field, value) {
     setAccountDraft((current) => ({ ...current, [field]: value }));
+    setAuthFieldErrors((current) => {
+      if (!current[field]) return current;
+      const { [field]: _removed, ...rest } = current;
+      return rest;
+    });
+    setAuthError('');
   }
 
   function startSignup() {
+    const fieldErrors = validateSignup(accountDraft);
+
+    if (hasErrors(fieldErrors)) {
+      setAuthFieldErrors(fieldErrors);
+      setAuthError('Check the highlighted fields.');
+      return;
+    }
+
+    setAuthFieldErrors({});
+    setAuthError('');
     setAccountDraft((current) => ({
       ...current,
       displayName: current.emailOrPhone.includes('@') ? current.emailOrPhone.split('@')[0] : '',
@@ -73,54 +133,202 @@ export default function App() {
     setScreen('profile');
   }
 
-  function finishProfile() {
+  async function finishProfile() {
+    const fieldErrors = validateProfile(accountDraft);
+
+    if (hasErrors(fieldErrors)) {
+      setAuthFieldErrors(fieldErrors);
+      setAuthError('Complete the required profile fields.');
+      return;
+    }
+
     const id = `u${Date.now()}`;
     const displayName = accountDraft.displayName.trim() || 'Guest Cupper';
-    const nextUser = {
-      id,
-      emailOrPhone: accountDraft.emailOrPhone || 'guest@example.com',
-      displayName,
-      country: accountDraft.country,
-      experienceLevel: accountDraft.experienceLevel,
-      profileImage: null,
-      initials: initialsFor(displayName),
-    };
 
-    setUsers((current) => ({ ...current, [id]: nextUser }));
-    setCurrentUser(nextUser);
-    setClasses((current) => current.map((cls) => cls.id === 'c1' && !cls.participants.includes(id)
-      ? { ...cls, participants: [...cls.participants, id] }
-      : cls));
-    setScreen('classes');
+    try {
+      const { user, users: nextUsers } = await createAccountWithProfile({
+        draft: accountDraft,
+        makeUser: () => ({
+          id,
+          emailOrPhone: accountDraft.emailOrPhone,
+          displayName,
+          country: accountDraft.country,
+          regionCity: accountDraft.regionCity,
+          language: accountDraft.language,
+          genderIdentity: accountDraft.genderIdentity,
+          ageBand: accountDraft.ageBand,
+          role: accountDraft.role,
+          experienceLevel: accountDraft.experienceLevel,
+          certification: accountDraft.certification,
+          profileCompleted: true,
+          profileImage: null,
+          initials: initialsFor(displayName),
+        }),
+      });
+      const nextClasses = classes.map((cls) => cls.id === 'c1' && !cls.participants.includes(user.id)
+        ? { ...cls, participants: [...cls.participants, user.id] }
+        : cls);
+
+      setUsers(nextUsers);
+      setCurrentUser(user);
+      setClasses(nextClasses);
+      persistClasses(nextClasses);
+      setAuthFieldErrors({});
+      setAuthError('');
+      setScreen('classes');
+    } catch (error) {
+      setAuthError(error.message || 'Could not create account.');
+    }
   }
 
-  function login() {
-    const found = Object.values(users).find((user) => user.emailOrPhone === accountDraft.emailOrPhone) || users.u5;
-    setCurrentUser(found);
-    setScreen('classes');
+  async function login() {
+    const fieldErrors = validateLogin(accountDraft);
+
+    if (hasErrors(fieldErrors)) {
+      setAuthFieldErrors(fieldErrors);
+      setAuthError('Check the highlighted fields.');
+      return;
+    }
+
+    try {
+      const found = await loginWithPassword(accountDraft);
+      setCurrentUser(found);
+      setAuthFieldErrors({});
+      setAuthError('');
+      setScreen('classes');
+    } catch (error) {
+      setAuthError(error.message || 'Could not log in.');
+    }
+  }
+
+  function logout() {
+    clearStoredSession();
+    setCurrentUser(null);
+    setAuthError('');
+    setScreen('welcome');
   }
 
   function openClass(cls) {
     setActiveClassId(cls.id);
+    const nextSamples = samplesByClass[cls.id] || [];
+    setActiveSample(nextSamples.find((sample) => sample.status === 'active')?.id || nextSamples[0]?.id || 'A');
     setScreen(cls.status === 'active' || cls.status === 'upcoming' ? 'session' : 'results');
   }
 
   function joinClass() {
-    const normalized = inviteCode.trim().toUpperCase();
-    const match = classes.find((cls) => normalized.includes(cls.inviteCode));
+    const result = validateInvite(inviteCode, classes, currentUser);
 
-    if (!match) {
-      setInviteStatus('Invite not found. Try LOT12A.');
+    if (result.fieldError) {
+      setInviteError(result.fieldError);
+      setInviteStatus('');
       return;
     }
 
-    setClasses((current) => current.map((cls) => cls.id === match.id && !cls.participants.includes(currentUser.id)
+    const { match } = result;
+    setInviteError('');
+
+    if (result.alreadyJoined) {
+      setActiveClassId(match.id);
+      setActiveSample((samplesByClass[match.id] || [])[0]?.id || 'A');
+      setInviteStatus(`Already joined ${match.name}`);
+      setInviteCode('');
+      setScreen(match.status === 'past' ? 'results' : 'session');
+      return;
+    }
+
+    const nextClasses = classes.map((cls) => cls.id === match.id && !cls.participants.includes(currentUser.id)
       ? { ...cls, participants: [...cls.participants, currentUser.id] }
-      : cls));
+      : cls);
+    setClasses(nextClasses);
+    persistClasses(nextClasses);
     setActiveClassId(match.id);
+    setActiveSample((samplesByClass[match.id] || [])[0]?.id || 'A');
     setInviteStatus(`Joined ${match.name}`);
     setInviteCode('');
     setScreen('session');
+  }
+
+  function updateInviteCode(value) {
+    setInviteCode(value);
+    setInviteError('');
+    setInviteStatus('');
+  }
+
+  function validateActiveSetup() {
+    const fieldErrors = validateSessionSetup(activeSetup);
+    setSetupErrors(fieldErrors);
+
+    if (hasErrors(fieldErrors)) {
+      setSetupFormError('Complete required setup fields before evaluation.');
+      return false;
+    }
+
+    setSetupFormError('');
+    return true;
+  }
+
+  function navigateWithSetupValidation(next) {
+    if ((next === 'samples' || next === 'evaluation') && !validateActiveSetup()) {
+      setScreen('setup');
+      return;
+    }
+
+    navigate(next);
+  }
+
+  function updateSessionSetup(field, value) {
+    const key = `${activeClassId}:${currentUser.id}`;
+    setSetupErrors((current) => {
+      const relatedFields = ['grinderBrand', 'grinderModel'].includes(field) ? ['grinderBrand', 'grinderModel'] : [field];
+      if (!relatedFields.some((item) => current[item])) return current;
+      const rest = { ...current };
+      relatedFields.forEach((item) => {
+        delete rest[item];
+      });
+      return rest;
+    });
+    setSetupFormError('');
+    setSessionSetups((current) => {
+      const next = {
+        ...current,
+        [key]: {
+          ...(current[key] || { classId: activeClassId, userId: currentUser.id, waterChemistry: {}, timing: {} }),
+          [field]: value,
+        },
+      };
+      persistSessionSetups(next);
+      return next;
+    });
+  }
+
+  function updateSessionNested(group, field, value) {
+    const key = `${activeClassId}:${currentUser.id}`;
+    setSetupErrors((current) => {
+      if (!current[field]) return current;
+      const { [field]: _removed, ...rest } = current;
+      return rest;
+    });
+    setSetupFormError('');
+    setSessionSetups((current) => {
+      const next = {
+        ...current,
+        [key]: {
+          ...(current[key] || { classId: activeClassId, userId: currentUser.id, waterChemistry: {}, timing: {} }),
+          [group]: {
+            ...((current[key] || {})[group] || {}),
+            [field]: value,
+          },
+        },
+      };
+      persistSessionSetups(next);
+      return next;
+    });
+  }
+
+  function submitSetup() {
+    if (validateActiveSetup()) {
+      setScreen('samples');
+    }
   }
 
   function openThread(threadId) {
@@ -159,25 +367,32 @@ export default function App() {
       role: cls.hostUserId === currentUser?.id ? 'host' : 'participant',
     }));
   const activeClass = classes.find((cls) => cls.id === activeClassId) || classes[0];
+  const activeSamples = samplesByClass[activeClass.id] || [];
+  const activeSampleRecord = activeSamples.find((sample) => sample.id === activeSample) || activeSamples[0];
+  const activeEvaluation = currentUser ? evaluationRecords[`${activeClass.id}:${activeSample}:${currentUser.id}`] : null;
+  const activeSetupKey = currentUser ? `${activeClass.id}:${currentUser.id}` : '';
+  const activeSetup = sessionSetups[activeSetupKey] || {};
+  const activeAnalytics = analyticsByClass[activeClass.id] || null;
+  const activeClassBlindLocked = Object.values(evaluationRecords).some((record) => record.classId === activeClass.id && record.blindMode !== false && !record.revealTime);
   const activeChatRoom = classChatRooms[activeClass.chatRoomId];
   const activeThread = sampleThreads[activeThreadId] || Object.values(sampleThreads)[0];
 
   const authScreens = {
     welcome: <WelcomeScreen onNavigate={navigate} />,
-    signup: <SignupScreen form={accountDraft} onChange={updateAccountDraft} onSubmit={startSignup} onNavigate={navigate} />,
-    login: <LoginScreen form={accountDraft} onChange={updateAccountDraft} onSubmit={login} onNavigate={navigate} />,
-    profile: <ProfileSetupScreen form={accountDraft} onChange={updateAccountDraft} onSubmit={finishProfile} />,
+    signup: <SignupScreen form={accountDraft} error={authError} fieldErrors={authFieldErrors} onChange={updateAccountDraft} onSubmit={startSignup} onNavigate={navigate} />,
+    login: <LoginScreen form={accountDraft} error={authError} fieldErrors={authFieldErrors} onChange={updateAccountDraft} onSubmit={login} onNavigate={navigate} />,
+    profile: <ProfileSetupScreen form={accountDraft} error={authError} fieldErrors={authFieldErrors} onChange={updateAccountDraft} onSubmit={finishProfile} />,
   };
 
   const screens = {
-    classes: <ClassesScreen classes={visibleClasses} currentUser={currentUser} inviteCode={inviteCode} inviteStatus={inviteStatus} scoreColor={scoreColor} onInviteCode={setInviteCode} onJoinClass={joinClass} onOpenClass={openClass} onNavigate={navigate} />,
-    session: <SessionScreen activeClass={activeClass} users={users} samples={samples} scoreColor={scoreColor} timerPresets={timerPresets} setActiveSample={setActiveSample} onNavigate={navigate} />,
-    setup: <SetupScreen onNavigate={navigate} />,
-    samples: <SamplesScreen samples={samples} scoreColor={scoreColor} setActiveSample={setActiveSample} onNavigate={navigate} />,
-    evaluation: <EvaluationScreen activeSample={activeSample} attrs={attrs} scores={scores} selectedFlavors={selectedFlavors} qualities={qualities} total={total} scoreColor={scoreColor} onScore={setScore} onQuality={setQuality} onRemoveFlavor={removeFlavor} onOpenFlavorPicker={() => setPickerOpen(true)} onNavigate={navigate} />,
+    classes: <ClassesScreen classes={visibleClasses} currentUser={currentUser} inviteCode={inviteCode} inviteStatus={inviteStatus} inviteError={inviteError} scoreColor={scoreColor} onInviteCode={updateInviteCode} onJoinClass={joinClass} onLogout={logout} onOpenClass={openClass} onNavigate={navigate} />,
+    session: <SessionScreen activeClass={activeClass} users={users} samples={activeSamples} scoreColor={scoreColor} timerPresets={timerPresets} setActiveSample={setActiveSample} onNavigate={navigateWithSetupValidation} />,
+    setup: <SetupScreen setup={activeSetup} setupOptions={setupOptions} errors={setupErrors} formError={setupFormError} onSetupChange={updateSessionSetup} onNestedChange={updateSessionNested} onSubmit={submitSetup} onNavigate={navigate} />,
+    samples: <SamplesScreen activeClass={activeClass} samples={activeSamples} scoreColor={scoreColor} setActiveSample={setActiveSample} onNavigate={navigate} />,
+    evaluation: <EvaluationScreen activeClass={activeClass} activeSample={activeSample} sample={activeSampleRecord} evaluation={activeEvaluation} attrs={attrs} scores={scores} selectedFlavors={selectedFlavors} qualities={qualities} total={total} scoreColor={scoreColor} onScore={setScore} onQuality={setQuality} onRemoveFlavor={removeFlavor} onOpenFlavorPicker={() => setPickerOpen(true)} onNavigate={navigate} />,
     chat: <ChatScreen chatRoom={activeChatRoom} sampleThreads={sampleThreads} users={users} currentUser={currentUser} onOpenThread={openThread} />,
-    thread: <ThreadScreen thread={activeThread} users={users} currentUser={currentUser} />,
-    results: <ResultsScreen scoreColor={scoreColor} />,
+    thread: <ThreadScreen thread={activeThread} users={users} currentUser={currentUser} blindLocked={activeClassBlindLocked} />,
+    results: <ResultsScreen activeClass={activeClass} analytics={activeAnalytics} timerLog={timerLogs[activeClass.id] || []} users={users} currentUser={currentUser} scoreColor={scoreColor} blindLocked={activeClassBlindLocked} />,
     archive: <ArchiveScreen history={history} scoreColor={scoreColor} />,
   };
 
@@ -187,7 +402,7 @@ export default function App() {
       authMode={!currentUser}
       activeSample={activeSample}
       activeThreadSample={activeThread?.sampleId}
-      onNavigate={navigate}
+      onNavigate={navigateWithSetupValidation}
       overlay={pickerOpen && (
         <FlavorPicker
           state={picker}
@@ -205,7 +420,9 @@ export default function App() {
         />
       )}
     >
-      {currentUser ? screens[screen] || screens.classes : authScreens[screen] || authScreens.welcome}
+      {!authReady
+        ? <div className="auth-screen auth-loading">Restoring session...</div>
+        : currentUser ? screens[screen] || screens.classes : authScreens[screen] || authScreens.welcome}
     </AppShell>
   );
 }
