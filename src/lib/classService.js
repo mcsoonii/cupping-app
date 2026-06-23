@@ -16,6 +16,17 @@ function normalizeInvite(input) {
   return String(input || '').trim().toUpperCase();
 }
 
+function readLocalClassCatalog() {
+  const persistedClasses = readJSON(LOCAL_CLASS_KEY, []);
+  const classesById = new Map(mockClasses.map((cls) => [cls.id, cls]));
+
+  persistedClasses.forEach((cls) => {
+    classesById.set(cls.id, { ...(classesById.get(cls.id) || {}), ...cls });
+  });
+
+  return Array.from(classesById.values());
+}
+
 function classFromRow(row, currentUserId) {
   const cls = row.classes || row.class || row;
   const participants = cls.participants || row.participants || [];
@@ -74,7 +85,7 @@ export async function fetchMemberClasses(user) {
   if (!user) return [];
 
   if (!isSupabaseConfigured) {
-    return ensureMockAccess(readJSON(LOCAL_CLASS_KEY, mockClasses), user);
+    return ensureMockAccess(readLocalClassCatalog(), user);
   }
 
   const { data, error } = await supabase
@@ -107,7 +118,7 @@ export async function joinClassByInvite(input, user) {
   if (!normalized) throw new Error('Enter an invite code or link.');
 
   if (!isSupabaseConfigured) {
-    const match = readJSON(LOCAL_CLASS_KEY, mockClasses).find((cls) => normalized.includes(cls.inviteCode));
+    const match = readLocalClassCatalog().find((cls) => normalized.includes(normalizeInvite(cls.inviteCode)));
     if (!match) throw new Error('Invite not found.');
     if (match.participants.includes(user.id)) return { class: match, alreadyJoined: true };
     return { class: { ...match, participants: [...match.participants, user.id] }, alreadyJoined: false };
