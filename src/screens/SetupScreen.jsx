@@ -1,3 +1,7 @@
+import { useState } from 'react';
+
+const customValue = 'Add custom';
+
 function Row({ label, value, unit }) {
   return (
     <div className="setup-row">
@@ -7,12 +11,12 @@ function Row({ label, value, unit }) {
   );
 }
 
-function Field({ label, value, unit, error, onChange }) {
+function Field({ label, value, unit, error, onChange, inputMode = 'text' }) {
   return (
     <label className={`setup-field ${error ? 'field-error' : ''}`}>
       <span>{label}</span>
       <div>
-        <input value={value ?? ''} aria-invalid={Boolean(error)} onChange={(event) => onChange(event.target.value)} />
+        <input value={value ?? ''} inputMode={inputMode} aria-invalid={Boolean(error)} onChange={(event) => onChange(event.target.value)} />
         {unit && <em>{unit}</em>}
       </div>
       {error && <small>{error}</small>}
@@ -20,15 +24,102 @@ function Field({ label, value, unit, error, onChange }) {
   );
 }
 
-function SelectField({ label, value, options, error, onChange }) {
+function ChipSelect({ label, value, options, featuredOptions = [], recentOptions = [], error, onChange, allowCustom = true }) {
+  const normalizedOptions = [...new Set(options.filter(Boolean))];
+  const featured = featuredOptions.filter((option) => normalizedOptions.includes(option));
+  const recent = recentOptions.filter((option) => normalizedOptions.includes(option) && !featured.includes(option));
+  const standard = normalizedOptions.filter((option) => !featured.includes(option) && !recent.includes(option));
+  const isCustom = value && !normalizedOptions.includes(value);
+  const [customOpen, setCustomOpen] = useState(Boolean(isCustom));
+
   return (
-    <label className={`setup-field ${error ? 'field-error' : ''}`}>
-      <span>{label}</span>
-      <select value={value || options[0]} aria-invalid={Boolean(error)} onChange={(event) => onChange(event.target.value)}>
-        {options.map((option) => <option key={option}>{option}</option>)}
-      </select>
+    <div className={`setup-picker ${error ? 'field-error' : ''}`}>
+      <div className="setup-picker-head">
+        <span>{label}</span>
+        {value && <em>{value}</em>}
+      </div>
+      <div className="h-scroll compact">
+        {featured.map((option) => (
+          <button key={option} className={`featured ${value === option ? 'selected' : ''}`} type="button" onClick={() => {
+            setCustomOpen(false);
+            onChange(option);
+          }}>
+            {option}
+          </button>
+        ))}
+        {recent.map((option) => (
+          <button key={option} className={`recent ${value === option ? 'selected' : ''}`} type="button" onClick={() => {
+            setCustomOpen(false);
+            onChange(option);
+          }}>
+            {option}
+          </button>
+        ))}
+        {standard.map((option) => (
+          <button key={option} className={value === option ? 'selected' : ''} type="button" onClick={() => {
+            setCustomOpen(false);
+            onChange(option);
+          }}>
+            {option}
+          </button>
+        ))}
+        {allowCustom && (
+          <button className={customOpen || isCustom ? 'selected amber' : ''} type="button" onClick={() => setCustomOpen(true)}>
+            {customValue}
+          </button>
+        )}
+      </div>
+      {allowCustom && customOpen && (
+        <Field label="Custom" value={isCustom ? value : ''} error={error} onChange={onChange} />
+      )}
+      {error && !isCustom && value !== '' && <small>{error}</small>}
+    </div>
+  );
+}
+
+function SegmentedSelect({ label, value, options, error, onChange }) {
+  return (
+    <div className={`setup-picker ${error ? 'field-error' : ''}`}>
+      <div className="setup-picker-head">
+        <span>{label}</span>
+      </div>
+      <div className="segmented no-margin">
+        {options.map((item) => (
+          <button key={item} className={String(value) === String(item) ? 'selected' : ''} type="button" onClick={() => onChange(item)}>
+            {item}
+          </button>
+        ))}
+      </div>
       {error && <small>{error}</small>}
-    </label>
+    </div>
+  );
+}
+
+function StepperField({ label, value, unit, min = 0, max = 999, step = 1, presets = [], error, onChange }) {
+  const numeric = Number(value) || 0;
+  const update = (next) => onChange(parseFloat(Math.min(max, Math.max(min, next)).toFixed(step < 1 ? 2 : 0)));
+
+  return (
+    <div className={`setup-picker ${error ? 'field-error' : ''}`}>
+      <div className="setup-stepper">
+        <span>{label}</span>
+        <div>
+          <button type="button" onClick={() => update(numeric - step)}>-</button>
+          <strong>{value || 0}{unit && <em>{unit}</em>}</strong>
+          <button type="button" onClick={() => update(numeric + step)}>+</button>
+        </div>
+      </div>
+      {presets.length > 0 && (
+        <div className="h-scroll compact">
+          {presets.map((preset) => (
+            <button key={preset} className={String(value) === String(preset) ? 'selected' : ''} type="button" onClick={() => onChange(preset)}>
+              {preset}{unit}
+            </button>
+          ))}
+        </div>
+      )}
+      {error && <small>{error}</small>}
+    </div>
   );
 }
 
@@ -41,19 +132,49 @@ function Section({ title, children }) {
   );
 }
 
+function currentTime() {
+  return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
 export function SetupScreen({ setup, setupOptions, errors = {}, formError, onSetupChange, onNestedChange, onSubmit }) {
   const timing = setup.timing || {};
   const chemistry = setup.waterChemistry || {};
+  const modelOptions = setupOptions.grinderModelsByBrand?.[setup.grinderBrand] || Object.values(setupOptions.grinderModelsByBrand || {}).flat();
+
+  function applyProfile(profile) {
+    Object.entries(profile).forEach(([key, value]) => {
+      if (key === 'id' || key === 'label') return;
+      if (key === 'waterChemistry') {
+        Object.entries(value).forEach(([nestedKey, nestedValue]) => onNestedChange('waterChemistry', nestedKey, nestedValue));
+        return;
+      }
+      onSetupChange(key, value);
+    });
+  }
 
   return (
     <div className="scroll-page padded">
       {formError && <div className="setup-form-error">{formError}</div>}
+
+      <section className="setup-section">
+        <div className="section-label">Saved setup</div>
+        <div className="h-scroll setup-presets">
+          {setupOptions.setupProfiles.map((profile) => (
+            <button key={profile.id} type="button" onClick={() => applyProfile(profile)}>
+              <strong>{profile.label}</strong>
+              <span>{profile.grinderBrand} · {profile.waterBrandRecipe}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
       <Section title="Grinder">
-        <Field label="Brand" value={setup.grinderBrand} error={errors.grinderBrand} onChange={(value) => onSetupChange('grinderBrand', value)} />
-        <Field label="Model" value={setup.grinderModel} error={errors.grinderModel} onChange={(value) => onSetupChange('grinderModel', value)} />
-        <SelectField label="Burr type" value={setup.burrType} options={setupOptions.burrTypes} onChange={(value) => onSetupChange('burrType', value)} />
-        <Field label="Setting" value={setup.grindSetting} error={errors.grindSetting} onChange={(value) => onSetupChange('grindSetting', value)} />
+        <ChipSelect label="Brand" value={setup.grinderBrand} options={setupOptions.grinderBrands} error={errors.grinderBrand} onChange={(value) => onSetupChange('grinderBrand', value)} />
+        <ChipSelect label="Model" value={setup.grinderModel} options={modelOptions} error={errors.grinderModel} onChange={(value) => onSetupChange('grinderModel', value)} />
+        <SegmentedSelect label="Burr type" value={setup.burrType} options={setupOptions.burrTypes} onChange={(value) => onSetupChange('burrType', value)} />
+        <ChipSelect label="Setting" value={setup.grindSetting} options={['8.5', '25 clicks', 'Medium-fine', 'Table reference']} recentOptions={setupOptions.recentGrindSettings} error={errors.grindSetting} onChange={(value) => onSetupChange('grindSetting', value)} />
       </Section>
+
       <section className="setup-section">
         <div className="section-label">Water</div>
         <div className={`segmented ${errors.waterType ? 'field-error' : ''}`}>
@@ -61,28 +182,34 @@ export function SetupScreen({ setup, setupOptions, errors = {}, formError, onSet
         </div>
         {errors.waterType && <small className="segment-error">{errors.waterType}</small>}
         <div className="panel no-margin">
-          <Field label="Brand / recipe" value={setup.waterBrandRecipe} onChange={(value) => onSetupChange('waterBrandRecipe', value)} />
-          <Field label="TDS" value={chemistry.tds} unit="ppm" error={errors.tds} onChange={(value) => onNestedChange('waterChemistry', 'tds', value)} />
-          <Field label="Hardness" value={chemistry.hardness} unit="ppm" error={errors.hardness} onChange={(value) => onNestedChange('waterChemistry', 'hardness', value)} />
-          <Field label="Alkalinity" value={chemistry.alkalinity} unit="ppm" error={errors.alkalinity} onChange={(value) => onNestedChange('waterChemistry', 'alkalinity', value)} />
-          <Field label="Temperature" value={setup.waterTemperature} unit="deg C" error={errors.waterTemperature} onChange={(value) => onSetupChange('waterTemperature', value)} />
+          <ChipSelect label="Brand / recipe" value={setup.waterBrandRecipe} options={setupOptions.waterRecipes} featuredOptions={setupOptions.favoriteWaterRecipes} recentOptions={setupOptions.recentWaterRecipes} onChange={(value) => onSetupChange('waterBrandRecipe', value)} />
+          <StepperField label="TDS" value={chemistry.tds} unit="ppm" min={0} max={600} step={5} error={errors.tds} onChange={(value) => onNestedChange('waterChemistry', 'tds', value)} />
+          <StepperField label="Hardness" value={chemistry.hardness} unit="ppm" min={0} max={400} step={5} error={errors.hardness} onChange={(value) => onNestedChange('waterChemistry', 'hardness', value)} />
+          <StepperField label="Alkalinity" value={chemistry.alkalinity} unit="ppm" min={0} max={300} step={5} error={errors.alkalinity} onChange={(value) => onNestedChange('waterChemistry', 'alkalinity', value)} />
+          <StepperField label="Temperature" value={setup.waterTemperature} unit=" C" min={80} max={100} step={1} presets={setupOptions.waterTemperaturePresets} error={errors.waterTemperature} onChange={(value) => onSetupChange('waterTemperature', value)} />
         </div>
       </section>
+
       <Section title="Dose">
-        <Field label="Coffee" value={setup.coffeeDose} unit="g / cup" error={errors.coffeeDose} onChange={(value) => onSetupChange('coffeeDose', value)} />
-        <Field label="Water" value={setup.waterAmount} unit="ml / cup" error={errors.waterAmount} onChange={(value) => onSetupChange('waterAmount', value)} />
-        <Field label="Cups" value={setup.cupCount} unit="per sample" error={errors.cupCount} onChange={(value) => onSetupChange('cupCount', value)} />
-        <SelectField label="Cup material" value={setup.cupMaterial} options={setupOptions.cupMaterials} onChange={(value) => onSetupChange('cupMaterial', value)} />
-        <Field label="Cup volume" value={setup.cupVolume} unit="ml" onChange={(value) => onSetupChange('cupVolume', value)} />
+        <StepperField label="Coffee" value={setup.coffeeDose} unit="g" min={5} max={20} step={0.5} presets={setupOptions.dosePresets} error={errors.coffeeDose} onChange={(value) => onSetupChange('coffeeDose', value)} />
+        <StepperField label="Water" value={setup.waterAmount} unit="ml" min={50} max={300} step={5} presets={setupOptions.waterAmountPresets} error={errors.waterAmount} onChange={(value) => onSetupChange('waterAmount', value)} />
+        <SegmentedSelect label="Cups per sample" value={setup.cupCount} options={setupOptions.cupCountOptions} error={errors.cupCount} onChange={(value) => onSetupChange('cupCount', value)} />
+        <ChipSelect label="Cup material" value={setup.cupMaterial} options={setupOptions.cupMaterials} allowCustom={false} onChange={(value) => onSetupChange('cupMaterial', value)} />
+        <StepperField label="Cup volume" value={setup.cupVolume} unit="ml" min={100} max={300} step={10} presets={setupOptions.cupVolumes} onChange={(value) => onSetupChange('cupVolume', value)} />
       </Section>
+
       <Section title="Room & timing">
-        <Field label="Room temp" value={setup.roomTemperature} unit="deg C" onChange={(value) => onSetupChange('roomTemperature', value)} />
-        <Field label="Humidity" value={setup.roomHumidity} unit="%" onChange={(value) => onSetupChange('roomHumidity', value)} />
-        <Field label="Pour start" value={timing.pourStartTime} error={errors.pourStartTime} onChange={(value) => onNestedChange('timing', 'pourStartTime', value)} />
-        <Field label="Break time" value={timing.breakTime} error={errors.breakTime} onChange={(value) => onNestedChange('timing', 'breakTime', value)} />
-        <Field label="First tasting" value={timing.firstTastingTime} onChange={(value) => onNestedChange('timing', 'firstTastingTime', value)} />
-        <Row label="Later checks" value={(timing.laterTastingCheckpoints || []).join(' / ') || 'Not set'} />
+        <StepperField label="Room temp" value={setup.roomTemperature} unit=" C" min={10} max={35} step={1} presets={setupOptions.roomTemperaturePresets} onChange={(value) => onSetupChange('roomTemperature', value)} />
+        <StepperField label="Humidity" value={setup.roomHumidity} unit="%" min={10} max={90} step={5} presets={setupOptions.humidityPresets} onChange={(value) => onSetupChange('roomHumidity', value)} />
+        <div className="setup-time-row">
+          <Field label="Pour start" value={timing.pourStartTime} error={errors.pourStartTime} onChange={(value) => onNestedChange('timing', 'pourStartTime', value)} />
+          <button type="button" onClick={() => onNestedChange('timing', 'pourStartTime', currentTime())}>Now</button>
+        </div>
+        <ChipSelect label="Break time" value={timing.breakTime} options={setupOptions.timingPresets.breakTime} error={errors.breakTime} onChange={(value) => onNestedChange('timing', 'breakTime', value)} />
+        <ChipSelect label="First tasting" value={timing.firstTastingTime} options={setupOptions.timingPresets.firstTastingTime} onChange={(value) => onNestedChange('timing', 'firstTastingTime', value)} />
+        <Row label="Later checks" value={(timing.laterTastingCheckpoints || setupOptions.timingPresets.laterTastingCheckpoints).join(' / ') || 'Not set'} />
       </Section>
+
       <button className="primary-action full" type="button" onClick={onSubmit}>Join Class -&gt;</button>
     </div>
   );

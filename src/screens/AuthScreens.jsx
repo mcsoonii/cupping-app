@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { profileOptions } from '../data/mockData.js';
 
-const countries = ['United States', 'South Korea', 'United Kingdom', 'Colombia', 'Japan', 'Brazil'];
+const customValue = 'Add custom';
 
 export function WelcomeScreen({ onNavigate }) {
   return (
@@ -47,54 +48,63 @@ export function LoginScreen({ form, error, fieldErrors = {}, onChange, onSubmit,
 }
 
 export function ProfileSetupScreen({ form, error, fieldErrors = {}, onChange, onSubmit }) {
+  const regionOptions = profileOptions.regionsByCountry[form.country] || [];
+
   return (
     <AuthForm title="Profile setup" eyebrow="Keep it lightweight" action="Complete profile" className="profile-auth-form" error={error} onSubmit={onSubmit}>
       <FormField label="Display name" error={fieldErrors.displayName}>
         <input value={form.displayName} aria-invalid={Boolean(fieldErrors.displayName)} onChange={(event) => onChange('displayName', event.target.value)} placeholder="Your cupping name" />
       </FormField>
-      <FormField label="Country" error={fieldErrors.country}>
-        <select value={form.country} aria-invalid={Boolean(fieldErrors.country)} onChange={(event) => onChange('country', event.target.value)}>
-          {countries.map((country) => <option key={country}>{country}</option>)}
-        </select>
-      </FormField>
-      <FormField label="Experience level">
-        <select value={form.experienceLevel} onChange={(event) => onChange('experienceLevel', event.target.value)}>
-          {profileOptions.experienceLevels.map((level) => <option key={level}>{level}</option>)}
-        </select>
-      </FormField>
+      <ProfileChips label="Country" value={form.country} options={profileOptions.countries} error={fieldErrors.country} onChange={(value) => {
+        onChange('country', value);
+        onChange('regionCity', '');
+      }} />
+      <ProfileChips label="Experience" value={form.experienceLevel} options={profileOptions.experienceLevels} onChange={(value) => onChange('experienceLevel', value)} />
       <div className="profile-grid">
-        <FormField label="Role">
-          <select value={form.role} onChange={(event) => onChange('role', event.target.value)}>
-            {profileOptions.roles.map((role) => <option key={role}>{role}</option>)}
-          </select>
-        </FormField>
-        <FormField label="Training">
-          <select value={form.certification} onChange={(event) => onChange('certification', event.target.value)}>
-            {profileOptions.certifications.map((item) => <option key={item}>{item}</option>)}
-          </select>
-        </FormField>
+        <ProfileChips label="Role" value={form.role} options={profileOptions.roles} onChange={(value) => onChange('role', value)} />
+        <ProfileChips label="Training" value={form.certification} options={profileOptions.certifications} onChange={(value) => onChange('certification', value)} />
       </div>
       <div className="profile-grid">
-        <FormField label="Age band">
-          <select value={form.ageBand} onChange={(event) => onChange('ageBand', event.target.value)}>
-            {profileOptions.ageBands.map((item) => <option key={item}>{item}</option>)}
-          </select>
-        </FormField>
-        <FormField label="Gender">
-          <select value={form.genderIdentity} onChange={(event) => onChange('genderIdentity', event.target.value)}>
-            {profileOptions.genderIdentities.map((item) => <option key={item}>{item}</option>)}
-          </select>
-        </FormField>
+        <ProfileChips label="Age band" value={form.ageBand} options={profileOptions.ageBands} onChange={(value) => onChange('ageBand', value)} />
+        <ProfileChips label="Gender" value={form.genderIdentity} options={profileOptions.genderIdentities} onChange={(value) => onChange('genderIdentity', value)} />
       </div>
-      <FormField label="Region / city">
-        <input value={form.regionCity} onChange={(event) => onChange('regionCity', event.target.value)} placeholder="City or region" />
-      </FormField>
-      <FormField label="Language">
-        <select value={form.language} onChange={(event) => onChange('language', event.target.value)}>
-          {profileOptions.languages.map((item) => <option key={item}>{item}</option>)}
-        </select>
-      </FormField>
+      <ProfileChips label="Region / city" value={form.regionCity} options={regionOptions} onChange={(value) => onChange('regionCity', value)} />
+      <ProfileChips label="Language" value={form.language} options={profileOptions.languages} onChange={(value) => onChange('language', value)} allowCustom={false} />
     </AuthForm>
+  );
+}
+
+function ProfileChips({ label, value, options, error, onChange, allowCustom = true }) {
+  const normalizedOptions = [...new Set(options.filter(Boolean))];
+  const isCustom = value && !normalizedOptions.includes(value);
+  const [customOpen, setCustomOpen] = useState(Boolean(isCustom));
+
+  return (
+    <div className={`profile-choice ${error ? 'field-error' : ''}`}>
+      <div className="profile-choice-head">
+        <span>{label}</span>
+        {value && <em>{value}</em>}
+      </div>
+      <div className="h-scroll compact">
+        {normalizedOptions.map((option) => (
+          <button key={option} className={value === option ? 'selected' : ''} type="button" onClick={() => {
+            setCustomOpen(false);
+            onChange(option);
+          }}>
+            {option}
+          </button>
+        ))}
+        {allowCustom && (
+          <button className={customOpen || isCustom ? 'selected amber' : ''} type="button" onClick={() => setCustomOpen(true)}>
+            {customValue}
+          </button>
+        )}
+      </div>
+      {allowCustom && customOpen && (
+        <input value={isCustom ? value : ''} onChange={(event) => onChange(event.target.value)} placeholder={`Custom ${label.toLowerCase()}`} />
+      )}
+      {error && <small>{error}</small>}
+    </div>
   );
 }
 
