@@ -44,7 +44,7 @@ function classFromRow(row, currentUserId) {
     status: cls.status || 'upcoming',
     samples: cls.sample_count || cls.samples || 0,
     done: cls.completed_sample_count || cls.done || 0,
-    participants: participantIds.includes(currentUserId) ? participantIds : [...participantIds, currentUserId],
+    participants: participantIds,
     role,
     avg: cls.average_score || cls.avg || null,
   };
@@ -124,7 +124,7 @@ export async function joinClassByInvite(input, user) {
     return { class: { ...match, participants: [...match.participants, user.id] }, alreadyJoined: false };
   }
 
-  const { data, error } = await supabase.rpc('join_class_by_invite', { invite_input: normalized });
+  const { data, error } = await supabase.rpc('join_class_by_invite', { invite_input: String(input || '').trim() });
   if (error) throw error;
 
   const joined = Array.isArray(data) ? data[0] : data;

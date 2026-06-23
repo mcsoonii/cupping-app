@@ -2,6 +2,26 @@ import { ChatBubble } from '../components/ChatBubble.jsx';
 import { MessageBar } from './ChatScreen.jsx';
 
 export function ThreadScreen({ thread, users, currentUser, blindLocked = false }) {
+  if (!thread) {
+    return (
+      <div className="chat-screen">
+        <section className="panel thread-summary">
+          <div>
+            <h2>Sample discussion</h2>
+            <p>This class thread is being prepared.</p>
+          </div>
+        </section>
+        <div className="chat-list">
+          <section className="panel analytics-panel">
+            <div className="section-label in-panel">Access pending</div>
+            <p>Only invited class participants will be able to read and write messages here.</p>
+          </section>
+        </div>
+        <MessageBar placeholder={`Reply as ${currentUser.displayName}...`} />
+      </div>
+    );
+  }
+
   return (
     <div className="chat-screen">
       <section className="panel thread-summary">

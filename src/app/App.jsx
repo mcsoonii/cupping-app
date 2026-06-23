@@ -5,6 +5,7 @@ import { analyticsByClass, attrs, classChatRooms as initialChatRooms, classes as
 import { initializeLocalData, persistClasses, persistSessionSetups } from '../lib/authStore.js';
 import { restoreAuthSession, signInWithPassword, signOut, signUpWithProfile, subscribeToAuthChanges } from '../lib/authService.js';
 import { fetchClassCollaboration, fetchMemberClasses, joinClassByInvite } from '../lib/classService.js';
+import { isSupabaseConfigured } from '../lib/supabaseClient.js';
 import { hasErrors, validateLogin, validateProfile, validateSessionSetup, validateSignup } from '../lib/validation.js';
 import { ArchiveScreen } from '../screens/ArchiveScreen.jsx';
 import { LoginScreen, ProfileSetupScreen, SignupScreen, WelcomeScreen } from '../screens/AuthScreens.jsx';
@@ -30,6 +31,21 @@ const initialScores = {
 
 const classScopedScreens = ['session', 'samples', 'evaluation', 'chat', 'thread', 'results'];
 
+const emptyClass = {
+  id: '',
+  sessionId: '',
+  chatRoomId: '',
+  inviteCode: '',
+  name: 'No class selected',
+  hostUserId: '',
+  date: '',
+  status: 'upcoming',
+  samples: 0,
+  done: 0,
+  participants: [],
+  role: 'participant',
+};
+
 function initialsFor(name) {
   return name
     .split(' ')
@@ -41,6 +57,18 @@ function initialsFor(name) {
 
 function mergeAuthUser(users, user) {
   return user ? { ...users, [user.id]: user } : users;
+}
+
+function isClassParticipant(cls, user) {
+  return Boolean(user && cls?.participants?.includes(user.id));
+}
+
+function nextActiveClassId(memberClasses, currentClassId, user) {
+  if (memberClasses.some((cls) => cls.id === currentClassId && isClassParticipant(cls, user))) {
+    return currentClassId;
+  }
+
+  return memberClasses.find((cls) => isClassParticipant(cls, user))?.id || '';
 }
 
 export default function App() {
@@ -63,9 +91,9 @@ export default function App() {
     experienceLevel: '1-3 years',
     certification: 'None',
   });
-  const [classes, setClasses] = useState(initialClasses);
-  const [chatRooms, setChatRooms] = useState(initialChatRooms);
-  const [sampleThreads, setSampleThreads] = useState(initialSampleThreads);
+  const [classes, setClasses] = useState(isSupabaseConfigured ? [] : initialClasses);
+  const [chatRooms, setChatRooms] = useState(isSupabaseConfigured ? {} : initialChatRooms);
+  const [sampleThreads, setSampleThreads] = useState(isSupabaseConfigured ? {} : initialSampleThreads);
   const [sessionSetups, setSessionSetups] = useState(initialSessionSetups);
   const [activeClassId, setActiveClassId] = useState('c1');
   const [inviteCode, setInviteCode] = useState('');
@@ -102,6 +130,7 @@ export default function App() {
         const memberClasses = restoredUser ? await fetchMemberClasses(restoredUser) : [];
         setUsers(nextUsers);
         setClasses(memberClasses);
+        setActiveClassId((current) => nextActiveClassId(memberClasses, current, restoredUser));
         setSessionSetups(localData.sessionSetups);
         setCurrentUser(restoredUser);
         setScreen(restoredUser ? 'classes' : 'welcome');
@@ -115,10 +144,12 @@ export default function App() {
             fetchMemberClasses(nextUser).then((memberClasses) => {
               if (!active) return;
               setClasses(memberClasses);
+              setActiveClassId((current) => nextActiveClassId(memberClasses, current, nextUser));
               persistClasses(memberClasses);
             }).catch((error) => setInviteError(error.message || 'Could not load classes.'));
           } else {
             setClasses([]);
+            setActiveClassId('');
           }
           setScreen(nextUser ? 'classes' : 'welcome');
         });
@@ -145,6 +176,7 @@ export default function App() {
     fetchMemberClasses(currentUser).then((memberClasses) => {
       if (!active) return;
       setClasses(memberClasses);
+      setActiveClassId((current) => nextActiveClassId(memberClasses, current, currentUser));
       persistClasses(memberClasses);
     }).catch((error) => setInviteError(error.message || 'Could not load classes.'));
 
@@ -155,6 +187,9 @@ export default function App() {
 
   useEffect(() => {
     if (!currentUser || !activeClassId) return;
+
+    const memberClass = classes.find((cls) => cls.id === activeClassId && isClassParticipant(cls, currentUser));
+    if (!memberClass) return;
 
     let active = true;
     fetchClassCollaboration(activeClassId).then((collaboration) => {
@@ -169,7 +204,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [activeClassId, currentUser]);
+  }, [activeClassId, classes, currentUser]);
 
   function navigate(next) {
     setAuthError('');
@@ -283,6 +318,12 @@ export default function App() {
   }
 
   function openClass(cls) {
+    if (!isClassParticipant(cls, currentUser)) {
+      setInviteError('Join a class before opening that room.');
+      setScreen('classes');
+      return;
+    }
+
     setActiveClassId(cls.id);
     const nextSamples = samplesByClass[cls.id] || [];
     setActiveSample(nextSamples.find((sample) => sample.status === 'active')?.id || nextSamples[0]?.id || 'A');
@@ -337,7 +378,7 @@ export default function App() {
   }
 
   function navigateWithSetupValidation(next) {
-    if (classScopedScreens.includes(next) && !classes.some((cls) => cls.id === activeClassId && cls.participants.includes(currentUser?.id))) {
+    if (classScopedScreens.includes(next) && !classes.some((cls) => cls.id === activeClassId && isClassParticipant(cls, currentUser))) {
       setInviteError('Join a class before opening that room.');
       setScreen('classes');
       return;
@@ -407,6 +448,14 @@ export default function App() {
   }
 
   function openThread(threadId) {
+    const thread = sampleThreads[threadId];
+    const activeClass = classes.find((cls) => cls.id === activeClassId && isClassParticipant(cls, currentUser));
+    if (!activeClass || thread?.classId !== activeClass.id) {
+      setInviteError('Join a class before opening that room.');
+      setScreen('classes');
+      return;
+    }
+
     setActiveThreadId(threadId);
     setScreen('thread');
   }
@@ -434,14 +483,14 @@ export default function App() {
   }
 
   const visibleClasses = classes
-    .filter((cls) => currentUser && cls.participants.includes(currentUser.id))
+    .filter((cls) => isClassParticipant(cls, currentUser))
     .map((cls) => ({
       ...cls,
       host: users[cls.hostUserId]?.displayName || 'Host',
       parts: cls.participants.map((userId) => users[userId]?.initials).filter(Boolean),
       role: cls.hostUserId === currentUser?.id ? 'host' : 'participant',
     }));
-  const activeClass = classes.find((cls) => cls.id === activeClassId) || classes[0] || initialClasses[0];
+  const activeClass = visibleClasses.find((cls) => cls.id === activeClassId) || visibleClasses[0] || emptyClass;
   const activeSamples = samplesByClass[activeClass.id] || [];
   const activeSampleRecord = activeSamples.find((sample) => sample.id === activeSample) || activeSamples[0];
   const activeEvaluation = currentUser ? evaluationRecords[`${activeClass.id}:${activeSample}:${currentUser.id}`] : null;
@@ -450,7 +499,9 @@ export default function App() {
   const activeAnalytics = analyticsByClass[activeClass.id] || null;
   const activeClassBlindLocked = Object.values(evaluationRecords).some((record) => record.classId === activeClass.id && record.blindMode !== false && !record.revealTime);
   const activeChatRoom = chatRooms[activeClass.chatRoomId] || Object.values(chatRooms).find((room) => room.classId === activeClass.id);
-  const activeThread = sampleThreads[activeThreadId] || Object.values(sampleThreads).find((thread) => thread.classId === activeClass.id) || Object.values(sampleThreads)[0];
+  const activeThread = sampleThreads[activeThreadId]?.classId === activeClass.id
+    ? sampleThreads[activeThreadId]
+    : Object.values(sampleThreads).find((thread) => thread.classId === activeClass.id);
 
   const authScreens = {
     welcome: <WelcomeScreen onNavigate={navigate} />,
