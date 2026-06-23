@@ -2,12 +2,11 @@ function isBlank(value) {
   return String(value ?? '').trim().length === 0;
 }
 
-function isValidContact(value) {
-  const contact = String(value ?? '').trim();
+function isValidEmail(value) {
+  const email = String(value ?? '').trim();
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const phoneDigits = contact.replace(/\D/g, '');
 
-  return emailPattern.test(contact) || phoneDigits.length >= 7;
+  return emailPattern.test(email);
 }
 
 function positiveNumber(value) {
@@ -30,9 +29,9 @@ export function validateSignup(form) {
   const fieldErrors = {};
 
   if (isBlank(form.emailOrPhone)) {
-    fieldErrors.emailOrPhone = 'Email or phone is required.';
-  } else if (!isValidContact(form.emailOrPhone)) {
-    fieldErrors.emailOrPhone = 'Use a valid email or phone.';
+    fieldErrors.emailOrPhone = 'Email is required.';
+  } else if (!isValidEmail(form.emailOrPhone)) {
+    fieldErrors.emailOrPhone = 'Use a valid email.';
   }
 
   if (isBlank(form.password)) {
@@ -48,9 +47,9 @@ export function validateLogin(form) {
   const fieldErrors = {};
 
   if (isBlank(form.emailOrPhone)) {
-    fieldErrors.emailOrPhone = 'Email or phone is required.';
-  } else if (!isValidContact(form.emailOrPhone)) {
-    fieldErrors.emailOrPhone = 'Use a valid email or phone.';
+    fieldErrors.emailOrPhone = 'Email is required.';
+  } else if (!isValidEmail(form.emailOrPhone)) {
+    fieldErrors.emailOrPhone = 'Use a valid email.';
   }
 
   if (isBlank(form.password)) {

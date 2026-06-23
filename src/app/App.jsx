@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { AppShell } from '../components/AppShell.jsx';
 import { FlavorPicker } from '../components/FlavorPicker.jsx';
-import { analyticsByClass, attrs, classChatRooms, classes as initialClasses, evaluationRecords, history, samplesByClass, sampleThreads, sessionSetups as initialSessionSetups, setupOptions, timerLogs, timerPresets, users as initialUsers } from '../data/mockData.js';
-import { createAccountWithProfile, initializeLocalAuth, loginWithPassword, logout as clearStoredSession, persistClasses, persistSessionSetups } from '../lib/authStore.js';
-import { hasErrors, validateInvite, validateLogin, validateProfile, validateSessionSetup, validateSignup } from '../lib/validation.js';
+import { analyticsByClass, attrs, classChatRooms as initialChatRooms, classes as initialClasses, evaluationRecords, history, samplesByClass, sampleThreads as initialSampleThreads, sessionSetups as initialSessionSetups, setupOptions, timerLogs, timerPresets, users as initialUsers } from '../data/mockData.js';
+import { initializeLocalData, persistClasses, persistSessionSetups } from '../lib/authStore.js';
+import { restoreAuthSession, signInWithPassword, signOut, signUpWithProfile, subscribeToAuthChanges } from '../lib/authService.js';
+import { fetchClassCollaboration, fetchMemberClasses, joinClassByInvite } from '../lib/classService.js';
+import { hasErrors, validateLogin, validateProfile, validateSessionSetup, validateSignup } from '../lib/validation.js';
 import { ArchiveScreen } from '../screens/ArchiveScreen.jsx';
 import { LoginScreen, ProfileSetupScreen, SignupScreen, WelcomeScreen } from '../screens/AuthScreens.jsx';
 import { ChatScreen } from '../screens/ChatScreen.jsx';
@@ -26,6 +28,8 @@ const initialScores = {
   overall: 8.25,
 };
 
+const classScopedScreens = ['session', 'samples', 'evaluation', 'chat', 'thread', 'results'];
+
 function initialsFor(name) {
   return name
     .split(' ')
@@ -33,6 +37,10 @@ function initialsFor(name) {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
     .join('') || 'Y';
+}
+
+function mergeAuthUser(users, user) {
+  return user ? { ...users, [user.id]: user } : users;
 }
 
 export default function App() {
@@ -56,6 +64,8 @@ export default function App() {
     certification: 'None',
   });
   const [classes, setClasses] = useState(initialClasses);
+  const [chatRooms, setChatRooms] = useState(initialChatRooms);
+  const [sampleThreads, setSampleThreads] = useState(initialSampleThreads);
   const [sessionSetups, setSessionSetups] = useState(initialSessionSetups);
   const [activeClassId, setActiveClassId] = useState('c1');
   const [inviteCode, setInviteCode] = useState('');
@@ -80,25 +90,86 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    let unsubscribe = () => {};
 
-    initializeLocalAuth({ initialUsers, initialClasses, initialSessionSetups }).then((state) => {
+    async function restoreSession() {
+      try {
+        const localData = initializeLocalData({ initialUsers, initialClasses, initialSessionSetups });
+        const { currentUser: restoredUser } = await restoreAuthSession();
+        if (!active) return;
+
+        const nextUsers = mergeAuthUser(localData.users, restoredUser);
+        const memberClasses = restoredUser ? await fetchMemberClasses(restoredUser) : [];
+        setUsers(nextUsers);
+        setClasses(memberClasses);
+        setSessionSetups(localData.sessionSetups);
+        setCurrentUser(restoredUser);
+        setScreen(restoredUser ? 'classes' : 'welcome');
+        setAuthReady(true);
+
+        unsubscribe = subscribeToAuthChanges((nextUser) => {
+          if (!active) return;
+          setCurrentUser(nextUser);
+          setUsers((current) => mergeAuthUser(current, nextUser));
+          if (nextUser) {
+            fetchMemberClasses(nextUser).then((memberClasses) => {
+              if (!active) return;
+              setClasses(memberClasses);
+              persistClasses(memberClasses);
+            }).catch((error) => setInviteError(error.message || 'Could not load classes.'));
+          } else {
+            setClasses([]);
+          }
+          setScreen(nextUser ? 'classes' : 'welcome');
+        });
+      } catch (error) {
+        if (!active) return;
+        setAuthError(error.message || 'Could not restore your session.');
+        setAuthReady(true);
+      }
+    }
+
+    restoreSession();
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !currentUser) return;
+
+    let active = true;
+    setUsers((current) => mergeAuthUser(current, currentUser));
+    fetchMemberClasses(currentUser).then((memberClasses) => {
       if (!active) return;
-      setUsers(state.users);
-      setClasses(state.classes);
-      setSessionSetups(state.sessionSetups);
-      setCurrentUser(state.currentUser);
-      setScreen(state.currentUser ? 'classes' : 'welcome');
-      setAuthReady(true);
-    }).catch(() => {
-      if (!active) return;
-      setAuthError('Could not restore your session.');
-      setAuthReady(true);
-    });
+      setClasses(memberClasses);
+      persistClasses(memberClasses);
+    }).catch((error) => setInviteError(error.message || 'Could not load classes.'));
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [authReady, currentUser]);
+
+  useEffect(() => {
+    if (!currentUser || !activeClassId) return;
+
+    let active = true;
+    fetchClassCollaboration(activeClassId).then((collaboration) => {
+      if (!active) return;
+      if (collaboration.chatRoom) {
+        setChatRooms((current) => ({ ...current, [collaboration.chatRoom.id]: collaboration.chatRoom }));
+      }
+      setSampleThreads((current) => ({ ...current, ...collaboration.sampleThreads }));
+      setUsers((current) => ({ ...current, ...collaboration.users }));
+    }).catch((error) => setInviteError(error.message || 'Could not load class room.'));
+
+    return () => {
+      active = false;
+    };
+  }, [activeClassId, currentUser]);
 
   function navigate(next) {
     setAuthError('');
@@ -146,7 +217,7 @@ export default function App() {
     const displayName = accountDraft.displayName.trim() || 'Guest Cupper';
 
     try {
-      const { user, users: nextUsers } = await createAccountWithProfile({
+      const user = await signUpWithProfile({
         draft: accountDraft,
         makeUser: () => ({
           id,
@@ -165,9 +236,8 @@ export default function App() {
           initials: initialsFor(displayName),
         }),
       });
-      const nextClasses = classes.map((cls) => cls.id === 'c1' && !cls.participants.includes(user.id)
-        ? { ...cls, participants: [...cls.participants, user.id] }
-        : cls);
+      const nextUsers = mergeAuthUser(users, user);
+      const nextClasses = await fetchMemberClasses(user);
 
       setUsers(nextUsers);
       setCurrentUser(user);
@@ -191,7 +261,7 @@ export default function App() {
     }
 
     try {
-      const found = await loginWithPassword(accountDraft);
+      const found = await signInWithPassword(accountDraft);
       setCurrentUser(found);
       setAuthFieldErrors({});
       setAuthError('');
@@ -201,11 +271,15 @@ export default function App() {
     }
   }
 
-  function logout() {
-    clearStoredSession();
-    setCurrentUser(null);
-    setAuthError('');
-    setScreen('welcome');
+  async function logout() {
+    try {
+      await signOut();
+      setCurrentUser(null);
+      setAuthError('');
+      setScreen('welcome');
+    } catch (error) {
+      setAuthError(error.message || 'Could not log out.');
+    }
   }
 
   function openClass(cls) {
@@ -215,37 +289,32 @@ export default function App() {
     setScreen(cls.status === 'active' || cls.status === 'upcoming' ? 'session' : 'results');
   }
 
-  function joinClass() {
-    const result = validateInvite(inviteCode, classes, currentUser);
-
-    if (result.fieldError) {
-      setInviteError(result.fieldError);
+  async function joinClass() {
+    if (!inviteCode.trim()) {
+      setInviteError('Enter an invite code or link.');
       setInviteStatus('');
       return;
     }
 
-    const { match } = result;
-    setInviteError('');
+    try {
+      const result = await joinClassByInvite(inviteCode, currentUser);
+      const joinedClass = result.class;
+      const nextClasses = classes.some((cls) => cls.id === joinedClass.id)
+        ? classes.map((cls) => cls.id === joinedClass.id ? joinedClass : cls)
+        : [...classes, joinedClass];
 
-    if (result.alreadyJoined) {
-      setActiveClassId(match.id);
-      setActiveSample((samplesByClass[match.id] || [])[0]?.id || 'A');
-      setInviteStatus(`Already joined ${match.name}`);
+      setClasses(nextClasses);
+      persistClasses(nextClasses);
+      setActiveClassId(joinedClass.id);
+      setActiveSample((samplesByClass[joinedClass.id] || [])[0]?.id || 'A');
+      setInviteError('');
+      setInviteStatus(result.alreadyJoined ? `Already joined ${joinedClass.name}` : `Joined ${joinedClass.name}`);
       setInviteCode('');
-      setScreen(match.status === 'past' ? 'results' : 'session');
-      return;
+      setScreen(joinedClass.status === 'past' ? 'results' : 'session');
+    } catch (error) {
+      setInviteError(error.message || 'Invite not found.');
+      setInviteStatus('');
     }
-
-    const nextClasses = classes.map((cls) => cls.id === match.id && !cls.participants.includes(currentUser.id)
-      ? { ...cls, participants: [...cls.participants, currentUser.id] }
-      : cls);
-    setClasses(nextClasses);
-    persistClasses(nextClasses);
-    setActiveClassId(match.id);
-    setActiveSample((samplesByClass[match.id] || [])[0]?.id || 'A');
-    setInviteStatus(`Joined ${match.name}`);
-    setInviteCode('');
-    setScreen('session');
   }
 
   function updateInviteCode(value) {
@@ -268,6 +337,12 @@ export default function App() {
   }
 
   function navigateWithSetupValidation(next) {
+    if (classScopedScreens.includes(next) && !classes.some((cls) => cls.id === activeClassId && cls.participants.includes(currentUser?.id))) {
+      setInviteError('Join a class before opening that room.');
+      setScreen('classes');
+      return;
+    }
+
     if ((next === 'samples' || next === 'evaluation') && !validateActiveSetup()) {
       setScreen('setup');
       return;
@@ -366,7 +441,7 @@ export default function App() {
       parts: cls.participants.map((userId) => users[userId]?.initials).filter(Boolean),
       role: cls.hostUserId === currentUser?.id ? 'host' : 'participant',
     }));
-  const activeClass = classes.find((cls) => cls.id === activeClassId) || classes[0];
+  const activeClass = classes.find((cls) => cls.id === activeClassId) || classes[0] || initialClasses[0];
   const activeSamples = samplesByClass[activeClass.id] || [];
   const activeSampleRecord = activeSamples.find((sample) => sample.id === activeSample) || activeSamples[0];
   const activeEvaluation = currentUser ? evaluationRecords[`${activeClass.id}:${activeSample}:${currentUser.id}`] : null;
@@ -374,8 +449,8 @@ export default function App() {
   const activeSetup = sessionSetups[activeSetupKey] || {};
   const activeAnalytics = analyticsByClass[activeClass.id] || null;
   const activeClassBlindLocked = Object.values(evaluationRecords).some((record) => record.classId === activeClass.id && record.blindMode !== false && !record.revealTime);
-  const activeChatRoom = classChatRooms[activeClass.chatRoomId];
-  const activeThread = sampleThreads[activeThreadId] || Object.values(sampleThreads)[0];
+  const activeChatRoom = chatRooms[activeClass.chatRoomId] || Object.values(chatRooms).find((room) => room.classId === activeClass.id);
+  const activeThread = sampleThreads[activeThreadId] || Object.values(sampleThreads).find((thread) => thread.classId === activeClass.id) || Object.values(sampleThreads)[0];
 
   const authScreens = {
     welcome: <WelcomeScreen onNavigate={navigate} />,

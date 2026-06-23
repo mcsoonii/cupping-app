@@ -21,7 +21,7 @@ export function WelcomeScreen({ onNavigate }) {
 export function SignupScreen({ form, error, fieldErrors = {}, onChange, onSubmit, onNavigate }) {
   return (
     <AuthForm title="Create account" eyebrow="Start with one contact method" action="Continue" error={error} onSubmit={onSubmit}>
-      <FormField label="Email or phone" error={fieldErrors.emailOrPhone}>
+      <FormField label="Email" error={fieldErrors.emailOrPhone}>
         <input value={form.emailOrPhone} aria-invalid={Boolean(fieldErrors.emailOrPhone)} onChange={(event) => onChange('emailOrPhone', event.target.value)} placeholder="you@example.com" />
       </FormField>
       <FormField label="Password" error={fieldErrors.password}>
@@ -35,7 +35,7 @@ export function SignupScreen({ form, error, fieldErrors = {}, onChange, onSubmit
 export function LoginScreen({ form, error, fieldErrors = {}, onChange, onSubmit, onNavigate }) {
   return (
     <AuthForm title="Log in" eyebrow="Return to your cupping rooms" action="Log in" error={error} onSubmit={onSubmit}>
-      <FormField label="Email or phone" error={fieldErrors.emailOrPhone}>
+      <FormField label="Email" error={fieldErrors.emailOrPhone}>
         <input value={form.emailOrPhone} aria-invalid={Boolean(fieldErrors.emailOrPhone)} onChange={(event) => onChange('emailOrPhone', event.target.value)} placeholder="you@example.com" />
       </FormField>
       <FormField label="Password" error={fieldErrors.password}>

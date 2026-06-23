@@ -1,6 +1,25 @@
 import { ChatBubble } from '../components/ChatBubble.jsx';
 
 export function ChatScreen({ chatRoom, sampleThreads, users, currentUser, onOpenThread }) {
+  if (!chatRoom) {
+    return (
+      <div className="chat-screen">
+        <section className="chat-context">
+          <span>Main class room</span>
+          <h2>Class room unavailable</h2>
+          <p>This class chat room is being prepared.</p>
+        </section>
+        <div className="chat-list">
+          <div className="pinned-message">
+            <span>Access pending</span>
+            <p>Only invited class participants will be able to read and write messages here.</p>
+          </div>
+        </div>
+        <MessageBar placeholder={`Message as ${currentUser.displayName}...`} />
+      </div>
+    );
+  }
+
   const threads = Object.values(sampleThreads).filter((thread) => thread.classId === chatRoom.classId);
   const pinnedAuthor = users[chatRoom.pinned?.userId];
 
