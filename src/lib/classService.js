@@ -79,7 +79,11 @@ function ensureMockAccess(classes, user) {
   if (!user) return [];
   return classes
     .map((cls) => cls.id === 'c1' && !cls.participants.includes(user.id)
-      ? { ...cls, participants: [...cls.participants, user.id] }
+      ? {
+        ...cls,
+        participants: [...cls.participants, user.id],
+        adminUserIds: [...new Set([...(cls.adminUserIds || []), user.id])],
+      }
       : cls)
     .filter((cls) => cls.participants.includes(user.id));
 }

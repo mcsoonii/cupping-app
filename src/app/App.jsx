@@ -81,12 +81,28 @@ function membershipRoleFor(cls, user) {
   return isSupabaseConfigured && ['host', 'admin'].includes(cls.role) ? cls.role : 'participant';
 }
 
+function messageDedupeKey(message) {
+  if (!message) return '';
+  if (message.id) return `id:${message.id}`;
+  return `fallback:${message.userId || ''}:${message.createdAt || message.time || ''}:${message.text || ''}`;
+}
+
 function appendMessage(messages = [], message) {
-  if (!message?.id || messages.some((item) => item.id === message.id)) {
+  const key = messageDedupeKey(message);
+  if (!key || messages.some((item) => messageDedupeKey(item) === key)) {
     return messages;
   }
 
   return [...messages, message];
+}
+
+function mergeMessages(messages = [], nextMessages = []) {
+  return [...messages, ...nextMessages]
+    .reduce((merged, message) => appendMessage(merged, message), [])
+    .sort((a, b) => {
+      if (!a.createdAt || !b.createdAt) return 0;
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    });
 }
 
 function readPrivateThreadNotes() {
@@ -248,6 +264,49 @@ export default function App() {
     fetchClassCollaboration(activeClassId).then(async (collaboration) => {
       if (!active) return;
 
+      const threadIds = Object.values(collaboration.sampleThreads).map((thread) => thread.id);
+      const unsubscribeRoom = subscribeToClassRoomMessages(collaboration.chatRoom?.id, (message) => {
+        if (!active || message.roomId !== collaboration.chatRoom?.id) return;
+
+        setChatRooms((current) => {
+          const room = current[message.roomId];
+          const baseRoom = room || collaboration.chatRoom;
+          if (!baseRoom || baseRoom.classId !== activeClassId) return current;
+
+          return {
+            ...current,
+            [message.roomId]: {
+              ...baseRoom,
+              ...room,
+              messages: appendMessage(room?.messages || baseRoom.messages, message),
+            },
+          };
+        });
+      });
+      const unsubscribeThreads = subscribeToThreadMessages(threadIds, (message) => {
+        if (!active || !collaboration.sampleThreads[message.threadId]) return;
+
+        setSampleThreads((current) => {
+          const thread = current[message.threadId];
+          const baseThread = thread || collaboration.sampleThreads[message.threadId];
+          if (!baseThread || baseThread.classId !== activeClassId) return current;
+
+          return {
+            ...current,
+            [message.threadId]: {
+              ...baseThread,
+              ...thread,
+              messages: appendMessage(thread?.messages || baseThread.messages, message),
+            },
+          };
+        });
+      });
+
+      unsubscribeRealtime = () => {
+        unsubscribeRoom();
+        unsubscribeThreads();
+      };
+
       const roomMessages = collaboration.chatRoom
         ? await fetchClassRoomMessages(collaboration.chatRoom.id, collaboration.chatRoom.messages)
         : [];
@@ -268,51 +327,21 @@ export default function App() {
           ...current,
           [collaboration.chatRoom.id]: {
             ...collaboration.chatRoom,
-            messages: roomMessages,
+            messages: mergeMessages(current[collaboration.chatRoom.id]?.messages, roomMessages),
           },
         }));
       }
-      setSampleThreads((current) => ({ ...current, ...threadsWithMessages }));
+      setSampleThreads((current) => {
+        const nextThreads = { ...current };
+        Object.entries(threadsWithMessages).forEach(([threadId, thread]) => {
+          nextThreads[threadId] = {
+            ...thread,
+            messages: mergeMessages(current[threadId]?.messages, thread.messages),
+          };
+        });
+        return nextThreads;
+      });
       setUsers((current) => ({ ...current, ...collaboration.users }));
-
-      const threadIds = Object.values(threadsWithMessages).map((thread) => thread.id);
-      const unsubscribeRoom = subscribeToClassRoomMessages(collaboration.chatRoom?.id, (message) => {
-        if (!active || message.roomId !== collaboration.chatRoom?.id) return;
-
-        setChatRooms((current) => {
-          const room = current[message.roomId];
-          if (!room || room.classId !== activeClassId) return current;
-
-          return {
-            ...current,
-            [message.roomId]: {
-              ...room,
-              messages: appendMessage(room.messages, message),
-            },
-          };
-        });
-      });
-      const unsubscribeThreads = subscribeToThreadMessages(threadIds, (message) => {
-        if (!active || !threadsWithMessages[message.threadId]) return;
-
-        setSampleThreads((current) => {
-          const thread = current[message.threadId];
-          if (!thread || thread.classId !== activeClassId) return current;
-
-          return {
-            ...current,
-            [message.threadId]: {
-              ...thread,
-              messages: appendMessage(thread.messages, message),
-            },
-          };
-        });
-      });
-
-      unsubscribeRealtime = () => {
-        unsubscribeRoom();
-        unsubscribeThreads();
-      };
     }).catch((error) => setInviteError(error.message || 'Could not load class room.'));
 
     return () => {
@@ -762,8 +791,8 @@ export default function App() {
     classes: <ClassesScreen classes={visibleClasses} currentUser={currentUser} inviteCode={inviteCode} inviteStatus={inviteStatus} inviteError={inviteError} scoreColor={scoreColor} onInviteCode={updateInviteCode} onJoinClass={joinClass} onLogout={logout} onOpenClass={openClass} onNavigate={navigate} />,
     session: <SessionScreen activeClass={activeClass} users={users} samples={activeSamples} scoreColor={scoreColor} timerPresets={timerPresets} blindLocked={activeClassBlindLocked} canReveal={canRevealActiveClass} revealedAt={activeClassReveal?.revealedAt} revealedBy={activeClassReveal?.revealedBy} onReveal={revealActiveClass} setActiveSample={setActiveSample} onNavigate={navigateWithSetupValidation} />,
     setup: <SetupScreen setup={activeSetup} setupOptions={setupOptions} errors={setupErrors} formError={setupFormError} onSetupChange={updateSessionSetup} onNestedChange={updateSessionNested} onSubmit={submitSetup} onNavigate={navigate} />,
-    samples: <SamplesScreen activeClass={activeClass} samples={activeSamples} blindLocked={activeClassBlindLocked} scoreColor={scoreColor} setActiveSample={setActiveSample} onNavigate={navigate} />,
-    evaluation: <EvaluationScreen activeClass={activeClass} activeSample={activeSample} sample={activeSampleRecord} evaluation={activeEvaluationWithReveal} attrs={attrs} scores={scores} selectedFlavors={selectedFlavors} qualities={qualities} total={total} scoreColor={scoreColor} onScore={setScore} onQuality={setQuality} onRemoveFlavor={removeFlavor} onOpenFlavorPicker={() => setPickerOpen(true)} onNavigate={navigate} />,
+    samples: <SamplesScreen activeClass={activeClass} samples={activeSamples} blindLocked={activeClassBlindLocked} canReveal={canRevealActiveClass} revealedAt={activeClassReveal?.revealedAt} revealedBy={activeClassReveal?.revealedBy} users={users} scoreColor={scoreColor} setActiveSample={setActiveSample} onNavigate={navigate} onReveal={revealActiveClass} />,
+    evaluation: <EvaluationScreen activeClass={activeClass} activeSample={activeSample} sample={activeSampleRecord} evaluation={activeEvaluationWithReveal} blindLocked={activeClassBlindLocked} attrs={attrs} scores={scores} selectedFlavors={selectedFlavors} qualities={qualities} total={total} scoreColor={scoreColor} onScore={setScore} onQuality={setQuality} onRemoveFlavor={removeFlavor} onOpenFlavorPicker={() => setPickerOpen(true)} onNavigate={navigate} />,
     chat: <ChatScreen chatRoom={activeChatRoom} sampleThreads={sampleThreads} users={users} currentUser={currentUser} sendError={chatSendError} onClearSendError={() => setChatSendError('')} onOpenThread={openThread} onSendMessage={sendActiveClassMessage} />,
     thread: <ThreadScreen thread={activeThread} users={users} currentUser={currentUser} blindLocked={activeClassBlindLocked} privateNote={activePrivateNote} onPrivateNoteChange={(value) => updatePrivateThreadNote(activePrivateNoteKey, value)} sendError={threadSendError} onClearSendError={() => setThreadSendError('')} onSendMessage={sendActiveThreadMessage} />,
     results: <ResultsScreen activeClass={activeClass} analytics={activeAnalytics} timerLog={timerLogs[activeClass.id] || []} users={users} currentUser={currentUser} scoreColor={scoreColor} blindLocked={activeClassBlindLocked} />,
