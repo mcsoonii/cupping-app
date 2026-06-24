@@ -564,7 +564,10 @@ export default function App() {
 
   async function sendActiveThreadMessage(text) {
     const activeClass = classes.find((cls) => cls.id === activeClassId && isClassParticipant(cls, currentUser));
-    const thread = sampleThreads[activeThreadId];
+    const selectedThread = sampleThreads[activeThreadId];
+    const thread = selectedThread?.classId === activeClass?.id
+      ? selectedThread
+      : Object.values(sampleThreads).find((item) => item.classId === activeClass?.id);
 
     setThreadSendError('');
 

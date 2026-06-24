@@ -2056,6 +2056,20 @@
   cursor: default;
 }
 
+.message-bar.locked p {
+  flex: 1;
+  margin: 0;
+  min-height: 40px;
+  border-radius: 20px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  color: var(--text-3);
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
 .message-bar-error {
   flex-basis: 100%;
   color: rgba(200, 80, 70, 0.95);

@@ -46,7 +46,13 @@ export function ThreadScreen({ thread, users, currentUser, blindLocked = false, 
           )
           : thread.messages.map((message, index) => <ChatBubble key={message.id || `${message.time}-${index}`} message={message} index={index} users={users} currentUser={currentUser} />)}
       </div>
-      <MessageBar placeholder={`Reply as ${currentUser.displayName}...`} error={sendError} onClearError={onClearSendError} onSend={blindLocked ? null : onSendMessage} />
+      {blindLocked
+        ? (
+          <div className="message-bar locked">
+            <p>Sample discussion opens after reveal.</p>
+          </div>
+        )
+        : <MessageBar placeholder={`Reply as ${currentUser.displayName}...`} error={sendError} onClearError={onClearSendError} onSend={onSendMessage} />}
     </div>
   );
 }
