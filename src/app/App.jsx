@@ -31,6 +31,7 @@ const initialScores = {
 };
 
 const classScopedScreens = ['session', 'samples', 'evaluation', 'chat', 'thread', 'results'];
+const PRIVATE_THREAD_NOTES_KEY = 'cupr.data.privateThreadNotes';
 
 const emptyClass = {
   id: '',
@@ -80,6 +81,19 @@ function appendMessage(messages = [], message) {
   return [...messages, message];
 }
 
+function readPrivateThreadNotes() {
+  try {
+    const value = window.localStorage.getItem(PRIVATE_THREAD_NOTES_KEY);
+    return value ? JSON.parse(value) : {};
+  } catch {
+    return {};
+  }
+}
+
+function persistPrivateThreadNotes(notes) {
+  window.localStorage.setItem(PRIVATE_THREAD_NOTES_KEY, JSON.stringify(notes));
+}
+
 export default function App() {
   const [screen, setScreen] = useState('welcome');
   const [authReady, setAuthReady] = useState(false);
@@ -110,6 +124,7 @@ export default function App() {
   const [inviteError, setInviteError] = useState('');
   const [chatSendError, setChatSendError] = useState('');
   const [threadSendError, setThreadSendError] = useState('');
+  const [privateThreadNotes, setPrivateThreadNotes] = useState(readPrivateThreadNotes);
   const [setupErrors, setSetupErrors] = useState({});
   const [setupFormError, setSetupFormError] = useState('');
   const [activeSample, setActiveSample] = useState('C');
@@ -621,6 +636,16 @@ export default function App() {
     setSelectedFlavors((current) => current.filter((flavor) => flavor.name !== name));
   }
 
+  function updatePrivateThreadNote(key, value) {
+    if (!key) return;
+
+    setPrivateThreadNotes((current) => {
+      const next = { ...current, [key]: value };
+      persistPrivateThreadNotes(next);
+      return next;
+    });
+  }
+
   const visibleClasses = classes
     .filter((cls) => isClassParticipant(cls, currentUser))
     .map((cls) => ({
@@ -641,6 +666,8 @@ export default function App() {
   const activeThread = sampleThreads[activeThreadId]?.classId === activeClass.id
     ? sampleThreads[activeThreadId]
     : Object.values(sampleThreads).find((thread) => thread.classId === activeClass.id);
+  const activePrivateNoteKey = currentUser && activeThread ? `${currentUser.id}:${activeThread.id}` : '';
+  const activePrivateNote = activePrivateNoteKey ? privateThreadNotes[activePrivateNoteKey] || '' : '';
 
   const authScreens = {
     welcome: <WelcomeScreen onNavigate={navigate} />,
@@ -656,7 +683,7 @@ export default function App() {
     samples: <SamplesScreen activeClass={activeClass} samples={activeSamples} scoreColor={scoreColor} setActiveSample={setActiveSample} onNavigate={navigate} />,
     evaluation: <EvaluationScreen activeClass={activeClass} activeSample={activeSample} sample={activeSampleRecord} evaluation={activeEvaluation} attrs={attrs} scores={scores} selectedFlavors={selectedFlavors} qualities={qualities} total={total} scoreColor={scoreColor} onScore={setScore} onQuality={setQuality} onRemoveFlavor={removeFlavor} onOpenFlavorPicker={() => setPickerOpen(true)} onNavigate={navigate} />,
     chat: <ChatScreen chatRoom={activeChatRoom} sampleThreads={sampleThreads} users={users} currentUser={currentUser} sendError={chatSendError} onClearSendError={() => setChatSendError('')} onOpenThread={openThread} onSendMessage={sendActiveClassMessage} />,
-    thread: <ThreadScreen thread={activeThread} users={users} currentUser={currentUser} blindLocked={activeClassBlindLocked} sendError={threadSendError} onClearSendError={() => setThreadSendError('')} onSendMessage={sendActiveThreadMessage} />,
+    thread: <ThreadScreen thread={activeThread} users={users} currentUser={currentUser} blindLocked={activeClassBlindLocked} privateNote={activePrivateNote} onPrivateNoteChange={(value) => updatePrivateThreadNote(activePrivateNoteKey, value)} sendError={threadSendError} onClearSendError={() => setThreadSendError('')} onSendMessage={sendActiveThreadMessage} />,
     results: <ResultsScreen activeClass={activeClass} analytics={activeAnalytics} timerLog={timerLogs[activeClass.id] || []} users={users} currentUser={currentUser} scoreColor={scoreColor} blindLocked={activeClassBlindLocked} />,
     archive: <ArchiveScreen history={history} scoreColor={scoreColor} />,
   };

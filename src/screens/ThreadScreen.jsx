@@ -1,7 +1,7 @@
 import { ChatBubble } from '../components/ChatBubble.jsx';
 import { MessageBar } from './ChatScreen.jsx';
 
-export function ThreadScreen({ thread, users, currentUser, blindLocked = false, sendError = '', onClearSendError, onSendMessage }) {
+export function ThreadScreen({ thread, users, currentUser, blindLocked = false, privateNote = '', onPrivateNoteChange, sendError = '', onClearSendError, onSendMessage }) {
   if (!thread) {
     return (
       <div className="chat-screen">
@@ -41,15 +41,32 @@ export function ThreadScreen({ thread, users, currentUser, blindLocked = false, 
           ? (
             <section className="panel analytics-panel">
               <div className="section-label in-panel">Blind mode active</div>
-              <p>Sample scores and identifying discussion are hidden until reveal.</p>
+              <p>Public sample discussion opens after reveal. Other participants' notes, scores, averages, and identifiers stay hidden until then.</p>
             </section>
           )
-          : thread.messages.map((message, index) => <ChatBubble key={message.id || `${message.time}-${index}`} message={message} index={index} users={users} currentUser={currentUser} />)}
+          : (
+            <>
+              {privateNote.trim() && (
+                <section className="panel private-note-panel">
+                  <div className="section-label in-panel">Your blind note</div>
+                  <p>{privateNote}</p>
+                </section>
+              )}
+              {thread.messages.map((message, index) => <ChatBubble key={message.id || `${message.time}-${index}`} message={message} index={index} users={users} currentUser={currentUser} />)}
+            </>
+          )}
       </div>
       {blindLocked
         ? (
-          <div className="message-bar locked">
-            <p>Sample discussion opens after reveal.</p>
+          <div className="blind-note-composer">
+            <label htmlFor="private-blind-note">Private blind note</label>
+            <textarea
+              id="private-blind-note"
+              value={privateNote}
+              onChange={(event) => onPrivateNoteChange?.(event.target.value)}
+              placeholder="Capture your own impression before reveal..."
+            />
+            <p>Only you can see this note before reveal.</p>
           </div>
         )
         : <MessageBar placeholder={`Reply as ${currentUser.displayName}...`} error={sendError} onClearError={onClearSendError} onSend={onSendMessage} />}
