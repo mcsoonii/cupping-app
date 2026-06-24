@@ -1,14 +1,16 @@
-export function SamplesScreen({ activeClass, samples, scoreColor, setActiveSample, onNavigate }) {
+export function SamplesScreen({ activeClass, samples, blindLocked = true, scoreColor, setActiveSample, onNavigate }) {
   const remaining = samples.filter((sample) => sample.status !== 'complete').length;
 
   return (
     <div className="scroll-page">
-      <div className="blind-mode">Blind Mode <span>{remaining} remaining · {activeClass.name}</span></div>
+      <div className="blind-mode">{blindLocked ? 'Blind Mode' : 'Samples Revealed'} <span>{remaining} remaining · {activeClass.name}</span></div>
       {samples.map((sample) => {
         const active = sample.status === 'active';
         const done = sample.status === 'complete';
         const metadata = sample.metadata || {};
-        const sampleDetail = done && sample.flavors?.length > 0
+        const sampleDetail = !blindLocked
+          ? `${metadata.coffeeName || 'Undisclosed'} · ${metadata.country || '-'} · ${metadata.process || '-'}`
+          : done && sample.flavors?.length > 0
           ? sample.flavors.join(' · ')
           : `Blind ${metadata.blindCode || sample.id} · metadata hidden until reveal`;
 

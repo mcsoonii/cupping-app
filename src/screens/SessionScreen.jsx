@@ -1,11 +1,12 @@
 import { Avatar } from '../components/AvatarStack.jsx';
 import { CuppingTimer } from '../components/CuppingTimer.jsx';
 
-export function SessionScreen({ activeClass, users, samples, scoreColor, timerPresets, setActiveSample, onNavigate }) {
+export function SessionScreen({ activeClass, users, samples, scoreColor, timerPresets, blindLocked = false, canReveal = false, revealedAt = null, revealedBy = null, onReveal, setActiveSample, onNavigate }) {
   const participantIds = activeClass?.participants || [];
   const completeCount = samples.filter((sample) => sample.status === 'complete').length;
   const activeOrNext = samples.find((sample) => sample.status === 'active') || samples.find((sample) => sample.status === 'pending') || samples[0];
   const progress = samples.length ? (completeCount / samples.length) * 100 : 0;
+  const revealedByUser = users[revealedBy];
 
   return (
     <div className="scroll-page">
@@ -14,6 +15,16 @@ export function SessionScreen({ activeClass, users, samples, scoreColor, timerPr
         <span><strong>{participantIds.length} </strong>participants active</span>
         <code>14:32</code>
       </div>
+
+      {(blindLocked || revealedAt) && (
+        <section className="panel reveal-panel">
+          <div>
+            <span>{blindLocked ? 'Blind samples locked' : 'Samples revealed'}</span>
+            <p>{blindLocked ? 'Metadata, results, and sample discussions unlock after host reveal.' : `Revealed by ${revealedByUser?.displayName || 'Host'}`}</p>
+          </div>
+          {canReveal && <button type="button" onClick={onReveal}>Reveal Samples</button>}
+        </section>
+      )}
 
       <CuppingTimer presets={timerPresets} />
 

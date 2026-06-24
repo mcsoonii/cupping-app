@@ -109,7 +109,7 @@ export const users = {
 };
 
 export const classes = [
-  { id: 'c1', sessionId: 's1', chatRoomId: 'chat-c1', inviteCode: 'LOT12A', name: 'Ethiopia Natural · Lot 12A', hostUserId: 'u1', date: 'Today · 14:00', status: 'active', samples: 6, done: 3, participants: ['u1', 'u2', 'u3', 'u4', 'u5'], role: 'participant' },
+  { id: 'c1', sessionId: 's1', chatRoomId: 'chat-c1', inviteCode: 'LOT12A', name: 'Ethiopia Natural · Lot 12A', hostUserId: 'u1', adminUserIds: ['u5'], date: 'Today · 14:00', status: 'active', samples: 6, done: 3, participants: ['u1', 'u2', 'u3', 'u4', 'u5'], role: 'admin' },
   { id: 'c2', sessionId: 's2', chatRoomId: 'chat-c2', inviteCode: 'BRZ624', name: 'Brazil Washed vs Natural', hostUserId: 'u5', date: 'Jun 18 · 10:00', status: 'upcoming', samples: 4, done: 0, participants: ['u5'], role: 'host' },
   { id: 'c3', sessionId: 's3', chatRoomId: 'chat-c3', inviteCode: 'KENYAA', name: 'Kenya AA Cooperative', hostUserId: 'u2', date: 'Jun 5', status: 'past', samples: 8, done: 8, participants: ['u2', 'u5', 'u4', 'u3'], role: 'participant', avg: 87.2 },
 ];

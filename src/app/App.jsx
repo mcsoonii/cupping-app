@@ -5,7 +5,7 @@ import { analyticsByClass, attrs, classChatRooms as initialChatRooms, classes as
 import { initializeLocalData, persistClasses, persistSessionSetups } from '../lib/authStore.js';
 import { restoreAuthSession, signInWithPassword, signOut, signUpWithProfile, subscribeToAuthChanges } from '../lib/authService.js';
 import { fetchClassRoomMessages, fetchThreadMessages, sendClassRoomMessage, sendThreadMessage, subscribeToClassRoomMessages, subscribeToThreadMessages } from '../lib/chatService.js';
-import { fetchClassCollaboration, fetchMemberClasses, joinClassByInvite } from '../lib/classService.js';
+import { fetchClassCollaboration, fetchMemberClasses, joinClassByInvite, revealClassSamples, subscribeToClassReveal } from '../lib/classService.js';
 import { isSupabaseConfigured } from '../lib/supabaseClient.js';
 import { hasErrors, validateLogin, validateProfile, validateSessionSetup, validateSignup } from '../lib/validation.js';
 import { ArchiveScreen } from '../screens/ArchiveScreen.jsx';
@@ -32,6 +32,7 @@ const initialScores = {
 
 const classScopedScreens = ['session', 'samples', 'evaluation', 'chat', 'thread', 'results'];
 const PRIVATE_THREAD_NOTES_KEY = 'cupr.data.privateThreadNotes';
+const CLASS_REVEALS_KEY = 'cupr.data.classReveals';
 
 const emptyClass = {
   id: '',
@@ -73,6 +74,13 @@ function nextActiveClassId(memberClasses, currentClassId, user) {
   return memberClasses.find((cls) => isClassParticipant(cls, user))?.id || '';
 }
 
+function membershipRoleFor(cls, user) {
+  if (!cls || !user) return 'participant';
+  if (cls.hostUserId === user.id) return 'host';
+  if (cls.adminUserIds?.includes(user.id)) return 'admin';
+  return isSupabaseConfigured && ['host', 'admin'].includes(cls.role) ? cls.role : 'participant';
+}
+
 function appendMessage(messages = [], message) {
   if (!message?.id || messages.some((item) => item.id === message.id)) {
     return messages;
@@ -92,6 +100,23 @@ function readPrivateThreadNotes() {
 
 function persistPrivateThreadNotes(notes) {
   window.localStorage.setItem(PRIVATE_THREAD_NOTES_KEY, JSON.stringify(notes));
+}
+
+function readClassReveals() {
+  try {
+    const value = window.localStorage.getItem(CLASS_REVEALS_KEY);
+    return value ? JSON.parse(value) : {};
+  } catch {
+    return {};
+  }
+}
+
+function persistClassReveals(reveals) {
+  window.localStorage.setItem(CLASS_REVEALS_KEY, JSON.stringify(reveals));
+}
+
+function revealFromClass(cls) {
+  return cls?.revealedAt ? { revealedAt: cls.revealedAt, revealedBy: cls.revealedBy } : null;
 }
 
 export default function App() {
@@ -125,6 +150,7 @@ export default function App() {
   const [chatSendError, setChatSendError] = useState('');
   const [threadSendError, setThreadSendError] = useState('');
   const [privateThreadNotes, setPrivateThreadNotes] = useState(readPrivateThreadNotes);
+  const [classReveals, setClassReveals] = useState(readClassReveals);
   const [setupErrors, setSetupErrors] = useState({});
   const [setupFormError, setSetupFormError] = useState('');
   const [activeSample, setActiveSample] = useState('C');
@@ -293,6 +319,17 @@ export default function App() {
       active = false;
       unsubscribeRealtime();
     };
+  }, [activeClassId, classes, currentUser]);
+
+  useEffect(() => {
+    const activeClass = classes.find((cls) => cls.id === activeClassId && isClassParticipant(cls, currentUser));
+    if (!activeClass) return undefined;
+
+    return subscribeToClassReveal(activeClass.id, (reveal) => {
+      setClasses((current) => current.map((cls) => cls.id === reveal.classId
+        ? { ...cls, revealedAt: reveal.revealedAt, revealedBy: reveal.revealedBy }
+        : cls));
+    });
   }, [activeClassId, classes, currentUser]);
 
   function navigate(next) {
@@ -636,6 +673,34 @@ export default function App() {
     setSelectedFlavors((current) => current.filter((flavor) => flavor.name !== name));
   }
 
+  async function revealActiveClass() {
+    if (!activeClass.id || !currentUser) return;
+    if (!window.confirm('Reveal samples for this class? Metadata, results, and sample discussions will unlock for participants.')) return;
+
+    try {
+      const reveal = await revealClassSamples(activeClass.id, currentUser);
+      setClasses((current) => current.map((cls) => cls.id === reveal.classId
+        ? { ...cls, revealedAt: reveal.revealedAt, revealedBy: reveal.revealedBy }
+        : cls));
+
+      if (!isSupabaseConfigured) {
+        setClassReveals((current) => {
+          const next = {
+            ...current,
+            [reveal.classId]: {
+              revealedAt: reveal.revealedAt,
+              revealedBy: reveal.revealedBy,
+            },
+          };
+          persistClassReveals(next);
+          return next;
+        });
+      }
+    } catch (error) {
+      setInviteError(error.message || 'Could not reveal samples.');
+    }
+  }
+
   function updatePrivateThreadNote(key, value) {
     if (!key) return;
 
@@ -652,7 +717,7 @@ export default function App() {
       ...cls,
       host: users[cls.hostUserId]?.displayName || 'Host',
       parts: cls.participants.map((userId) => users[userId]?.initials).filter(Boolean),
-      role: cls.hostUserId === currentUser?.id ? 'host' : 'participant',
+      role: membershipRoleFor(cls, currentUser),
     }));
   const activeClass = visibleClasses.find((cls) => cls.id === activeClassId) || visibleClasses[0] || emptyClass;
   const activeSamples = samplesByClass[activeClass.id] || [];
@@ -661,7 +726,24 @@ export default function App() {
   const activeSetupKey = currentUser ? `${activeClass.id}:${currentUser.id}` : '';
   const activeSetup = sessionSetups[activeSetupKey] || {};
   const activeAnalytics = analyticsByClass[activeClass.id] || null;
-  const activeClassBlindLocked = Object.values(evaluationRecords).some((record) => record.classId === activeClass.id && record.blindMode !== false && !record.revealTime);
+  const activeClassReveal = revealFromClass(activeClass) || (!isSupabaseConfigured ? classReveals[activeClass.id] : null);
+  const activeClassEvaluationRecords = Object.values(evaluationRecords).filter((record) => record.classId === activeClass.id);
+  const activeClassHasBlindMode = isSupabaseConfigured
+    ? Boolean(activeClass.id)
+    : activeClassEvaluationRecords.some((record) => record.blindMode !== false);
+  const activeClassBlindLocked = activeClassHasBlindMode && !activeClassReveal && (
+    isSupabaseConfigured
+      ? true
+      : activeClassEvaluationRecords.some((record) => record.blindMode !== false && !record.revealTime)
+  );
+  const activeEvaluationWithReveal = activeEvaluation && activeClassReveal
+    ? { ...activeEvaluation, revealTime: activeClassReveal.revealedAt, revealedBy: activeClassReveal.revealedBy }
+    : activeEvaluation;
+  const canRevealActiveClass = Boolean(
+    currentUser
+    && activeClassBlindLocked
+    && ['host', 'admin'].includes(membershipRoleFor(activeClass, currentUser)),
+  );
   const activeChatRoom = chatRooms[activeClass.chatRoomId] || Object.values(chatRooms).find((room) => room.classId === activeClass.id);
   const activeThread = sampleThreads[activeThreadId]?.classId === activeClass.id
     ? sampleThreads[activeThreadId]
@@ -678,10 +760,10 @@ export default function App() {
 
   const screens = {
     classes: <ClassesScreen classes={visibleClasses} currentUser={currentUser} inviteCode={inviteCode} inviteStatus={inviteStatus} inviteError={inviteError} scoreColor={scoreColor} onInviteCode={updateInviteCode} onJoinClass={joinClass} onLogout={logout} onOpenClass={openClass} onNavigate={navigate} />,
-    session: <SessionScreen activeClass={activeClass} users={users} samples={activeSamples} scoreColor={scoreColor} timerPresets={timerPresets} setActiveSample={setActiveSample} onNavigate={navigateWithSetupValidation} />,
+    session: <SessionScreen activeClass={activeClass} users={users} samples={activeSamples} scoreColor={scoreColor} timerPresets={timerPresets} blindLocked={activeClassBlindLocked} canReveal={canRevealActiveClass} revealedAt={activeClassReveal?.revealedAt} revealedBy={activeClassReveal?.revealedBy} onReveal={revealActiveClass} setActiveSample={setActiveSample} onNavigate={navigateWithSetupValidation} />,
     setup: <SetupScreen setup={activeSetup} setupOptions={setupOptions} errors={setupErrors} formError={setupFormError} onSetupChange={updateSessionSetup} onNestedChange={updateSessionNested} onSubmit={submitSetup} onNavigate={navigate} />,
-    samples: <SamplesScreen activeClass={activeClass} samples={activeSamples} scoreColor={scoreColor} setActiveSample={setActiveSample} onNavigate={navigate} />,
-    evaluation: <EvaluationScreen activeClass={activeClass} activeSample={activeSample} sample={activeSampleRecord} evaluation={activeEvaluation} attrs={attrs} scores={scores} selectedFlavors={selectedFlavors} qualities={qualities} total={total} scoreColor={scoreColor} onScore={setScore} onQuality={setQuality} onRemoveFlavor={removeFlavor} onOpenFlavorPicker={() => setPickerOpen(true)} onNavigate={navigate} />,
+    samples: <SamplesScreen activeClass={activeClass} samples={activeSamples} blindLocked={activeClassBlindLocked} scoreColor={scoreColor} setActiveSample={setActiveSample} onNavigate={navigate} />,
+    evaluation: <EvaluationScreen activeClass={activeClass} activeSample={activeSample} sample={activeSampleRecord} evaluation={activeEvaluationWithReveal} attrs={attrs} scores={scores} selectedFlavors={selectedFlavors} qualities={qualities} total={total} scoreColor={scoreColor} onScore={setScore} onQuality={setQuality} onRemoveFlavor={removeFlavor} onOpenFlavorPicker={() => setPickerOpen(true)} onNavigate={navigate} />,
     chat: <ChatScreen chatRoom={activeChatRoom} sampleThreads={sampleThreads} users={users} currentUser={currentUser} sendError={chatSendError} onClearSendError={() => setChatSendError('')} onOpenThread={openThread} onSendMessage={sendActiveClassMessage} />,
     thread: <ThreadScreen thread={activeThread} users={users} currentUser={currentUser} blindLocked={activeClassBlindLocked} privateNote={activePrivateNote} onPrivateNoteChange={(value) => updatePrivateThreadNote(activePrivateNoteKey, value)} sendError={threadSendError} onClearSendError={() => setThreadSendError('')} onSendMessage={sendActiveThreadMessage} />,
     results: <ResultsScreen activeClass={activeClass} analytics={activeAnalytics} timerLog={timerLogs[activeClass.id] || []} users={users} currentUser={currentUser} scoreColor={scoreColor} blindLocked={activeClassBlindLocked} />,
