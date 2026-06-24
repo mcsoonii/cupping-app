@@ -126,7 +126,7 @@ create trigger add_class_host_as_participant
 after insert on public.classes
 for each row execute function public.add_class_host_as_participant();
 
-create or replace function public.is_class_participant(check_class_id uuid, check_user_id uuid default auth.uid())
+create or replace function public.is_class_participant(check_class_id uuid)
 returns boolean
 language sql
 stable
@@ -137,7 +137,7 @@ as $$
     select 1
     from public.class_participants cp
     where cp.class_id = check_class_id
-      and cp.user_id = check_user_id
+      and cp.user_id = auth.uid()
   );
 $$;
 
@@ -410,4 +410,5 @@ grant insert on public.class_chat_rooms to authenticated;
 grant insert on public.sample_threads to authenticated;
 grant select, insert on public.chat_messages to authenticated;
 grant execute on function public.join_class_by_invite(text) to authenticated;
-grant execute on function public.is_class_participant(uuid, uuid) to authenticated;
+revoke all on function public.is_class_participant(uuid) from public;
+grant execute on function public.is_class_participant(uuid) to authenticated;

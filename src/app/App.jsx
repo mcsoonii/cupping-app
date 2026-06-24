@@ -4,6 +4,7 @@ import { FlavorPicker } from '../components/FlavorPicker.jsx';
 import { analyticsByClass, attrs, classChatRooms as initialChatRooms, classes as initialClasses, evaluationRecords, history, samplesByClass, sampleThreads as initialSampleThreads, sessionSetups as initialSessionSetups, setupOptions, timerLogs, timerPresets, users as initialUsers } from '../data/mockData.js';
 import { initializeLocalData, persistClasses, persistSessionSetups } from '../lib/authStore.js';
 import { restoreAuthSession, signInWithPassword, signOut, signUpWithProfile, subscribeToAuthChanges } from '../lib/authService.js';
+import { fetchClassRoomMessages, fetchThreadMessages, sendClassRoomMessage, sendThreadMessage } from '../lib/chatService.js';
 import { fetchClassCollaboration, fetchMemberClasses, joinClassByInvite } from '../lib/classService.js';
 import { isSupabaseConfigured } from '../lib/supabaseClient.js';
 import { hasErrors, validateLogin, validateProfile, validateSessionSetup, validateSignup } from '../lib/validation.js';
@@ -99,6 +100,8 @@ export default function App() {
   const [inviteCode, setInviteCode] = useState('');
   const [inviteStatus, setInviteStatus] = useState('');
   const [inviteError, setInviteError] = useState('');
+  const [chatSendError, setChatSendError] = useState('');
+  const [threadSendError, setThreadSendError] = useState('');
   const [setupErrors, setSetupErrors] = useState({});
   const [setupFormError, setSetupFormError] = useState('');
   const [activeSample, setActiveSample] = useState('C');
@@ -192,12 +195,34 @@ export default function App() {
     if (!memberClass) return;
 
     let active = true;
-    fetchClassCollaboration(activeClassId).then((collaboration) => {
+    fetchClassCollaboration(activeClassId).then(async (collaboration) => {
       if (!active) return;
+
+      const roomMessages = collaboration.chatRoom
+        ? await fetchClassRoomMessages(collaboration.chatRoom.id, collaboration.chatRoom.messages)
+        : [];
+      const threadsWithMessages = Object.fromEntries(await Promise.all(
+        Object.entries(collaboration.sampleThreads).map(async ([threadId, thread]) => [
+          threadId,
+          {
+            ...thread,
+            messages: await fetchThreadMessages(thread.id, thread.messages),
+          },
+        ]),
+      ));
+
+      if (!active) return;
+
       if (collaboration.chatRoom) {
-        setChatRooms((current) => ({ ...current, [collaboration.chatRoom.id]: collaboration.chatRoom }));
+        setChatRooms((current) => ({
+          ...current,
+          [collaboration.chatRoom.id]: {
+            ...collaboration.chatRoom,
+            messages: roomMessages,
+          },
+        }));
       }
-      setSampleThreads((current) => ({ ...current, ...collaboration.sampleThreads }));
+      setSampleThreads((current) => ({ ...current, ...threadsWithMessages }));
       setUsers((current) => ({ ...current, ...collaboration.users }));
     }).catch((error) => setInviteError(error.message || 'Could not load class room.'));
 
@@ -460,6 +485,62 @@ export default function App() {
     setScreen('thread');
   }
 
+  async function sendActiveClassMessage(text) {
+    const activeClass = classes.find((cls) => cls.id === activeClassId && isClassParticipant(cls, currentUser));
+    const room = activeClass ? chatRooms[activeClass.chatRoomId] || Object.values(chatRooms).find((item) => item.classId === activeClass.id) : null;
+
+    setChatSendError('');
+
+    if (!activeClass || !room) {
+      const message = 'Join a class before opening that room.';
+      setChatSendError(message);
+      throw new Error(message);
+    }
+
+    try {
+      const message = await sendClassRoomMessage(room.id, text, currentUser);
+      setChatRooms((current) => ({
+        ...current,
+        [room.id]: {
+          ...room,
+          messages: [...(current[room.id]?.messages || room.messages || []), message],
+        },
+      }));
+      setChatSendError('');
+    } catch (error) {
+      setChatSendError(error.message || 'Could not send message.');
+      throw error;
+    }
+  }
+
+  async function sendActiveThreadMessage(text) {
+    const activeClass = classes.find((cls) => cls.id === activeClassId && isClassParticipant(cls, currentUser));
+    const thread = sampleThreads[activeThreadId];
+
+    setThreadSendError('');
+
+    if (!activeClass || !thread || thread.classId !== activeClass.id) {
+      const message = 'Join a class before opening that room.';
+      setThreadSendError(message);
+      throw new Error(message);
+    }
+
+    try {
+      const message = await sendThreadMessage(thread.id, text, currentUser);
+      setSampleThreads((current) => ({
+        ...current,
+        [thread.id]: {
+          ...thread,
+          messages: [...(current[thread.id]?.messages || thread.messages || []), message],
+        },
+      }));
+      setThreadSendError('');
+    } catch (error) {
+      setThreadSendError(error.message || 'Could not send message.');
+      throw error;
+    }
+  }
+
   function setScore(id, value) {
     setScores((current) => ({ ...current, [id]: value }));
   }
@@ -516,8 +597,8 @@ export default function App() {
     setup: <SetupScreen setup={activeSetup} setupOptions={setupOptions} errors={setupErrors} formError={setupFormError} onSetupChange={updateSessionSetup} onNestedChange={updateSessionNested} onSubmit={submitSetup} onNavigate={navigate} />,
     samples: <SamplesScreen activeClass={activeClass} samples={activeSamples} scoreColor={scoreColor} setActiveSample={setActiveSample} onNavigate={navigate} />,
     evaluation: <EvaluationScreen activeClass={activeClass} activeSample={activeSample} sample={activeSampleRecord} evaluation={activeEvaluation} attrs={attrs} scores={scores} selectedFlavors={selectedFlavors} qualities={qualities} total={total} scoreColor={scoreColor} onScore={setScore} onQuality={setQuality} onRemoveFlavor={removeFlavor} onOpenFlavorPicker={() => setPickerOpen(true)} onNavigate={navigate} />,
-    chat: <ChatScreen chatRoom={activeChatRoom} sampleThreads={sampleThreads} users={users} currentUser={currentUser} onOpenThread={openThread} />,
-    thread: <ThreadScreen thread={activeThread} users={users} currentUser={currentUser} blindLocked={activeClassBlindLocked} />,
+    chat: <ChatScreen chatRoom={activeChatRoom} sampleThreads={sampleThreads} users={users} currentUser={currentUser} sendError={chatSendError} onClearSendError={() => setChatSendError('')} onOpenThread={openThread} onSendMessage={sendActiveClassMessage} />,
+    thread: <ThreadScreen thread={activeThread} users={users} currentUser={currentUser} blindLocked={activeClassBlindLocked} sendError={threadSendError} onClearSendError={() => setThreadSendError('')} onSendMessage={sendActiveThreadMessage} />,
     results: <ResultsScreen activeClass={activeClass} analytics={activeAnalytics} timerLog={timerLogs[activeClass.id] || []} users={users} currentUser={currentUser} scoreColor={scoreColor} blindLocked={activeClassBlindLocked} />,
     archive: <ArchiveScreen history={history} scoreColor={scoreColor} />,
   };

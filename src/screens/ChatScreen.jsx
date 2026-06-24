@@ -1,6 +1,6 @@
 import { ChatBubble } from '../components/ChatBubble.jsx';
 
-export function ChatScreen({ chatRoom, sampleThreads, users, currentUser, onOpenThread }) {
+export function ChatScreen({ chatRoom, sampleThreads, users, currentUser, sendError = '', onClearSendError, onOpenThread, onSendMessage }) {
   if (!chatRoom) {
     return (
       <div className="chat-screen">
@@ -38,7 +38,7 @@ export function ChatScreen({ chatRoom, sampleThreads, users, currentUser, onOpen
             <em>{pinnedAuthor?.displayName || 'Host'} · {chatRoom.pinned.time}</em>
           </div>
         )}
-        {chatRoom.messages.map((message, index) => <ChatBubble key={`${message.time}-${index}`} message={message} index={index} users={users} currentUser={currentUser} />)}
+        {chatRoom.messages.map((message, index) => <ChatBubble key={message.id || `${message.time}-${index}`} message={message} index={index} users={users} currentUser={currentUser} />)}
         {threads.map((thread) => (
           <button key={thread.id} className="thread-link" type="button" onClick={() => onOpenThread(thread.id)}>
             <strong>{thread.sampleId}</strong>
@@ -47,16 +47,34 @@ export function ChatScreen({ chatRoom, sampleThreads, users, currentUser, onOpen
           </button>
         ))}
       </div>
-      <MessageBar placeholder={`Message as ${currentUser.displayName}...`} />
+      <MessageBar placeholder={`Message as ${currentUser.displayName}...`} error={sendError} onClearError={onClearSendError} onSend={onSendMessage} />
     </div>
   );
 }
 
-export function MessageBar({ placeholder }) {
+export function MessageBar({ placeholder, error = '', onClearError, onSend }) {
+  async function handleSubmit(event) {
+    event.preventDefault();
+    onClearError?.();
+
+    const form = event.currentTarget;
+    const input = form.elements.message;
+    const text = input.value.trim();
+    if (!text || !onSend) return;
+
+    try {
+      await onSend(text);
+      input.value = '';
+    } catch {
+      // Keep the typed message; the parent handler owns the visible error state.
+    }
+  }
+
   return (
-    <div className="message-bar">
-      <div>{placeholder}</div>
-      <button type="button" aria-label="Send">-&gt;</button>
-    </div>
+    <form className="message-bar" onSubmit={handleSubmit}>
+      <input name="message" placeholder={placeholder} disabled={!onSend} autoComplete="off" onChange={onClearError} aria-invalid={Boolean(error)} aria-describedby={error ? 'message-bar-error' : undefined} />
+      <button type="submit" aria-label="Send" disabled={!onSend}>-&gt;</button>
+      {error && <em id="message-bar-error" className="message-bar-error">{error}</em>}
+    </form>
   );
 }

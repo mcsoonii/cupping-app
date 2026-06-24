@@ -1,7 +1,7 @@
 import { ChatBubble } from '../components/ChatBubble.jsx';
 import { MessageBar } from './ChatScreen.jsx';
 
-export function ThreadScreen({ thread, users, currentUser, blindLocked = false }) {
+export function ThreadScreen({ thread, users, currentUser, blindLocked = false, sendError = '', onClearSendError, onSendMessage }) {
   if (!thread) {
     return (
       <div className="chat-screen">
@@ -44,9 +44,9 @@ export function ThreadScreen({ thread, users, currentUser, blindLocked = false }
               <p>Sample scores and identifying discussion are hidden until reveal.</p>
             </section>
           )
-          : thread.messages.map((message, index) => <ChatBubble key={`${message.time}-${index}`} message={message} index={index} users={users} currentUser={currentUser} />)}
+          : thread.messages.map((message, index) => <ChatBubble key={message.id || `${message.time}-${index}`} message={message} index={index} users={users} currentUser={currentUser} />)}
       </div>
-      <MessageBar placeholder={`Reply as ${currentUser.displayName}...`} />
+      <MessageBar placeholder={`Reply as ${currentUser.displayName}...`} error={sendError} onClearError={onClearSendError} onSend={onSendMessage} />
     </div>
   );
 }

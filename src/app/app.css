@@ -2025,21 +2025,43 @@
   border-top: 1px solid var(--border-1);
   background: var(--bg);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.message-bar div {
+.message-bar input {
   flex: 1;
   height: 40px;
   border-radius: 20px;
   background: var(--surface-1);
   border: 1px solid var(--border-1);
-  color: var(--text-4);
-  display: flex;
-  align-items: center;
-  padding-left: 14px;
+  color: var(--text-1);
+  padding: 0 14px;
   font-size: 14px;
+  min-width: 0;
+}
+
+.message-bar input::placeholder {
+  color: var(--text-4);
+}
+
+.message-bar input[aria-invalid="true"] {
+  border-color: rgba(200, 80, 70, 0.8);
+}
+
+.message-bar input:disabled,
+.message-bar button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.message-bar-error {
+  flex-basis: 100%;
+  color: rgba(200, 80, 70, 0.95);
+  font-size: 11px;
+  line-height: 1.25;
+  padding-left: 14px;
 }
 
 .message-bar button {
