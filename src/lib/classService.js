@@ -43,6 +43,7 @@ function classFromRow(row, currentUserId) {
     adminUserIds: cls.admin_user_ids || cls.adminUserIds || [],
     date: cls.date || cls.starts_at || cls.created_at || 'Scheduled',
     status: cls.status || 'upcoming',
+    blindMode: cls.blind_mode ?? cls.blindMode,
     samples: cls.sample_count || cls.samples || 0,
     done: cls.completed_sample_count || cls.done || 0,
     participants: participantIds,
@@ -78,13 +79,15 @@ function threadFromRow(row) {
 function ensureMockAccess(classes, user) {
   if (!user) return [];
   return classes
-    .map((cls) => cls.id === 'c1' && !cls.participants.includes(user.id)
-      ? {
+    .map((cls) => {
+      if (cls.id !== 'c1') return cls;
+
+      return {
         ...cls,
-        participants: [...cls.participants, user.id],
+        participants: cls.participants.includes(user.id) ? cls.participants : [...cls.participants, user.id],
         adminUserIds: [...new Set([...(cls.adminUserIds || []), user.id])],
-      }
-      : cls)
+      };
+    })
     .filter((cls) => cls.participants.includes(user.id));
 }
 
@@ -111,6 +114,7 @@ export async function fetchMemberClasses(user) {
         sample_count,
         completed_sample_count,
         average_score,
+        blind_mode,
         revealed_at,
         revealed_by,
         participants:class_participants ( user_id, role )

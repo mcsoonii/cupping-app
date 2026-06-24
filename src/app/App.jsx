@@ -135,6 +135,39 @@ function revealFromClass(cls) {
   return cls?.revealedAt ? { revealedAt: cls.revealedAt, revealedBy: cls.revealedBy } : null;
 }
 
+function classHasBlindMode(cls, samples = [], evaluationRecordList = []) {
+  if (!cls?.id) return false;
+  if (typeof cls.blindMode === 'boolean') return cls.blindMode;
+  if (evaluationRecordList.length > 0) {
+    return evaluationRecordList.some((record) => record.blindMode !== false);
+  }
+  if (samples.some((sample) => typeof sample.blindMode === 'boolean')) {
+    return samples.some((sample) => sample.blindMode !== false);
+  }
+
+  return cls.status !== 'past' && samples.length > 0;
+}
+
+function RevealConfirmSheet({ onCancel, onConfirm }) {
+  return (
+    <div className="sheet-backdrop" onClick={(event) => event.target === event.currentTarget && onCancel()}>
+      <section className="confirm-sheet">
+        <div className="grabber" />
+        <div className="sheet-head">
+          <div>
+            <h2>Reveal samples?</h2>
+            <p>Sample identities, results, and sample discussions will become visible to participants. This cannot be undone.</p>
+          </div>
+        </div>
+        <div className="confirm-actions">
+          <button type="button" onClick={onCancel}>Cancel</button>
+          <button type="button" onClick={onConfirm}>Reveal Samples</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export default function App() {
   const [screen, setScreen] = useState('welcome');
   const [authReady, setAuthReady] = useState(false);
@@ -178,6 +211,7 @@ export default function App() {
     { name: 'Dark Chocolate', intensity: 3 },
     { name: 'Bergamot', intensity: 1 },
   ]);
+  const [revealConfirmOpen, setRevealConfirmOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [picker, setPicker] = useState({ search: '', category: null, subcategory: null });
 
@@ -702,9 +736,13 @@ export default function App() {
     setSelectedFlavors((current) => current.filter((flavor) => flavor.name !== name));
   }
 
+  function requestRevealActiveClass() {
+    if (!activeClass.id || !currentUser || !canRevealActiveClass) return;
+    setRevealConfirmOpen(true);
+  }
+
   async function revealActiveClass() {
     if (!activeClass.id || !currentUser) return;
-    if (!window.confirm('Reveal samples for this class? Metadata, results, and sample discussions will unlock for participants.')) return;
 
     try {
       const reveal = await revealClassSamples(activeClass.id, currentUser);
@@ -728,6 +766,11 @@ export default function App() {
     } catch (error) {
       setInviteError(error.message || 'Could not reveal samples.');
     }
+  }
+
+  async function confirmRevealActiveClass() {
+    setRevealConfirmOpen(false);
+    await revealActiveClass();
   }
 
   function updatePrivateThreadNote(key, value) {
@@ -758,12 +801,11 @@ export default function App() {
   const activeClassReveal = revealFromClass(activeClass) || (!isSupabaseConfigured ? classReveals[activeClass.id] : null);
   const activeClassEvaluationRecords = Object.values(evaluationRecords).filter((record) => record.classId === activeClass.id);
   const activeClassHasBlindMode = isSupabaseConfigured
-    ? Boolean(activeClass.id)
-    : activeClassEvaluationRecords.some((record) => record.blindMode !== false);
+    ? activeClass.blindMode === true
+    : classHasBlindMode(activeClass, activeSamples, activeClassEvaluationRecords);
+  const localEvaluationReveal = activeClassEvaluationRecords.some((record) => record.blindMode !== false && record.revealTime);
   const activeClassBlindLocked = activeClassHasBlindMode && !activeClassReveal && (
-    isSupabaseConfigured
-      ? true
-      : activeClassEvaluationRecords.some((record) => record.blindMode !== false && !record.revealTime)
+    isSupabaseConfigured ? true : !localEvaluationReveal
   );
   const activeEvaluationWithReveal = activeEvaluation && activeClassReveal
     ? { ...activeEvaluation, revealTime: activeClassReveal.revealedAt, revealedBy: activeClassReveal.revealedBy }
@@ -789,9 +831,9 @@ export default function App() {
 
   const screens = {
     classes: <ClassesScreen classes={visibleClasses} currentUser={currentUser} inviteCode={inviteCode} inviteStatus={inviteStatus} inviteError={inviteError} scoreColor={scoreColor} onInviteCode={updateInviteCode} onJoinClass={joinClass} onLogout={logout} onOpenClass={openClass} onNavigate={navigate} />,
-    session: <SessionScreen activeClass={activeClass} users={users} samples={activeSamples} scoreColor={scoreColor} timerPresets={timerPresets} blindLocked={activeClassBlindLocked} canReveal={canRevealActiveClass} revealedAt={activeClassReveal?.revealedAt} revealedBy={activeClassReveal?.revealedBy} onReveal={revealActiveClass} setActiveSample={setActiveSample} onNavigate={navigateWithSetupValidation} />,
+    session: <SessionScreen activeClass={activeClass} users={users} samples={activeSamples} scoreColor={scoreColor} timerPresets={timerPresets} blindLocked={activeClassBlindLocked} canReveal={canRevealActiveClass} revealedAt={activeClassReveal?.revealedAt} revealedBy={activeClassReveal?.revealedBy} onReveal={requestRevealActiveClass} setActiveSample={setActiveSample} onNavigate={navigateWithSetupValidation} />,
     setup: <SetupScreen setup={activeSetup} setupOptions={setupOptions} errors={setupErrors} formError={setupFormError} onSetupChange={updateSessionSetup} onNestedChange={updateSessionNested} onSubmit={submitSetup} onNavigate={navigate} />,
-    samples: <SamplesScreen activeClass={activeClass} samples={activeSamples} blindLocked={activeClassBlindLocked} canReveal={canRevealActiveClass} revealedAt={activeClassReveal?.revealedAt} revealedBy={activeClassReveal?.revealedBy} users={users} scoreColor={scoreColor} setActiveSample={setActiveSample} onNavigate={navigate} onReveal={revealActiveClass} />,
+    samples: <SamplesScreen activeClass={activeClass} samples={activeSamples} blindModeActive={activeClassHasBlindMode} blindLocked={activeClassBlindLocked} canReveal={canRevealActiveClass} revealedAt={activeClassReveal?.revealedAt} revealedBy={activeClassReveal?.revealedBy} users={users} scoreColor={scoreColor} setActiveSample={setActiveSample} onNavigate={navigate} onReveal={requestRevealActiveClass} />,
     evaluation: <EvaluationScreen activeClass={activeClass} activeSample={activeSample} sample={activeSampleRecord} evaluation={activeEvaluationWithReveal} blindLocked={activeClassBlindLocked} attrs={attrs} scores={scores} selectedFlavors={selectedFlavors} qualities={qualities} total={total} scoreColor={scoreColor} onScore={setScore} onQuality={setQuality} onRemoveFlavor={removeFlavor} onOpenFlavorPicker={() => setPickerOpen(true)} onNavigate={navigate} />,
     chat: <ChatScreen chatRoom={activeChatRoom} sampleThreads={sampleThreads} users={users} currentUser={currentUser} sendError={chatSendError} onClearSendError={() => setChatSendError('')} onOpenThread={openThread} onSendMessage={sendActiveClassMessage} />,
     thread: <ThreadScreen thread={activeThread} users={users} currentUser={currentUser} blindLocked={activeClassBlindLocked} privateNote={activePrivateNote} onPrivateNoteChange={(value) => updatePrivateThreadNote(activePrivateNoteKey, value)} sendError={threadSendError} onClearSendError={() => setThreadSendError('')} onSendMessage={sendActiveThreadMessage} />,
@@ -806,22 +848,24 @@ export default function App() {
       activeSample={activeSample}
       activeThreadSample={activeThread?.sampleId}
       onNavigate={navigateWithSetupValidation}
-      overlay={pickerOpen && (
-        <FlavorPicker
-          state={picker}
-          selectedFlavors={selectedFlavors}
-          onClose={() => {
-            setPickerOpen(false);
-            setPicker({ search: '', category: null, subcategory: null });
-          }}
-          onSearch={(search) => setPicker({ search, category: null, subcategory: null })}
-          onCategory={(category) => setPicker({ search: '', category, subcategory: null })}
-          onSubcategory={(subcategory) => setPicker((current) => ({ ...current, subcategory }))}
-          onToggleFlavor={toggleFlavor}
-          onSetIntensity={setFlavorIntensity}
-          onRemoveFlavor={removeFlavor}
-        />
-      )}
+      overlay={revealConfirmOpen
+        ? <RevealConfirmSheet onCancel={() => setRevealConfirmOpen(false)} onConfirm={confirmRevealActiveClass} />
+        : pickerOpen && (
+          <FlavorPicker
+            state={picker}
+            selectedFlavors={selectedFlavors}
+            onClose={() => {
+              setPickerOpen(false);
+              setPicker({ search: '', category: null, subcategory: null });
+            }}
+            onSearch={(search) => setPicker({ search, category: null, subcategory: null })}
+            onCategory={(category) => setPicker({ search: '', category, subcategory: null })}
+            onSubcategory={(subcategory) => setPicker((current) => ({ ...current, subcategory }))}
+            onToggleFlavor={toggleFlavor}
+            onSetIntensity={setFlavorIntensity}
+            onRemoveFlavor={removeFlavor}
+          />
+        )}
     >
       {!authReady
         ? <div className="auth-screen auth-loading">Restoring session...</div>

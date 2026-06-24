@@ -41,7 +41,8 @@ export function SessionScreen({ activeClass, users, samples, scoreColor, timerPr
               onNavigate(sample.status === 'pending' ? 'samples' : 'evaluation');
             }}>
               <strong>{sample.id}</strong>
-              {sample.score && <span style={{ color: scoreColor(sample.score) }}>{sample.score.toFixed(1)}</span>}
+              {blindLocked && sample.score && <span>Hidden</span>}
+              {!blindLocked && sample.score && <span style={{ color: scoreColor(sample.score) }}>{sample.score.toFixed(1)}</span>}
             </button>
           ))}
         </div>

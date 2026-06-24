@@ -1338,6 +1338,41 @@
   font-weight: 750;
 }
 
+.host-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--amber-bg);
+  border-color: rgba(196, 148, 88, 0.24);
+}
+
+.host-controls p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.host-controls button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--olive);
+  color: rgba(0, 0, 0, 0.78);
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.host-controls button:disabled {
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+
+.host-controls strong {
+  color: var(--olive);
+  font-size: 13px;
+}
+
 .sample-row {
   width: calc(100% - 32px);
   margin: 8px 16px 0;
@@ -1749,6 +1784,44 @@
   flex-direction: column;
   overflow: hidden;
   animation: slideUp 0.25s ease;
+}
+
+.confirm-sheet {
+  background: var(--bg);
+  border-radius: 20px 20px 0 0;
+  border-top: 1px solid var(--border-2);
+  animation: slideUp 0.25s ease;
+}
+
+.confirm-sheet .sheet-head {
+  display: block;
+}
+
+.confirm-sheet .sheet-head p {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 4px 20px 22px;
+}
+
+.confirm-actions button {
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.confirm-actions button:last-child {
+  background: var(--olive);
+  color: rgba(0, 0, 0, 0.78);
 }
 
 .grabber {
