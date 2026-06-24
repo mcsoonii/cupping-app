@@ -297,6 +297,35 @@
   gap: 8px;
 }
 
+.profile-choice input {
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border-1);
+  background: var(--bg);
+  color: var(--text-1);
+  padding: 0 9px;
+  outline: 0;
+  font: inherit;
+  font-size: 13px;
+}
+
+.profile-save-status {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--olive-bg);
+  border: 1px solid rgba(138, 155, 96, 0.28);
+  color: var(--olive);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.profile-save-status.error {
+  background: rgba(190, 94, 82, 0.12);
+  border-color: rgba(190, 94, 82, 0.28);
+  color: rgba(237, 180, 170, 0.96);
+}
+
 .profile-choice-head,
 .setup-picker-head {
   display: flex;

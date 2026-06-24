@@ -8,6 +8,7 @@ const headerConfig = {
   thread: { title: 'Sample B', sub: 'Discussion', back: true, backLabel: 'Chat', target: 'chat' },
   results: { title: 'Results', back: true, backLabel: 'Session', target: 'session' },
   archive: { title: 'Archive' },
+  profile: { title: 'Profile', sub: 'Settings' },
 };
 
 export function Header({ screen, activeSample, activeThreadSample, onNavigate }) {

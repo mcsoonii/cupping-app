@@ -49,7 +49,7 @@ async function digest(value) {
   return btoa(value);
 }
 
-function createFallbackUser({ emailOrPhone, displayName, country, regionCity, language, genderIdentity, ageBand, role, experienceLevel, certification }) {
+function createFallbackUser({ emailOrPhone, displayName, country, regionCity, language, genderIdentity, ageBand, role, experienceLevel, certification, setupPreferences }) {
   const email = normalizeEmail(emailOrPhone);
   const name = displayName || email.split('@')[0] || 'Cupper';
 
@@ -65,6 +65,7 @@ function createFallbackUser({ emailOrPhone, displayName, country, regionCity, la
     role: role || 'Enthusiast',
     experienceLevel: experienceLevel || '1-3 years',
     certification: certification || 'None',
+    setupPreferences: setupPreferences || {},
     profileCompleted: true,
     profileImage: null,
     initials: initialsFor(name, email),
@@ -117,6 +118,7 @@ export function userFromSupabase(authUser) {
     role: meta.role || 'Enthusiast',
     experienceLevel: meta.experienceLevel || '1-3 years',
     certification: meta.certification || 'None',
+    setupPreferences: meta.setupPreferences || {},
     profileCompleted: Boolean(meta.profileCompleted),
     profileImage: meta.avatar_url || null,
     initials: meta.initials || initialsFor(displayName, authUser.email),
@@ -222,6 +224,45 @@ export async function signOut() {
   const client = requireSupabase();
   const { error } = await client.auth.signOut();
   if (error) throw error;
+}
+
+export async function updateUserProfile(user) {
+  if (!isSupabaseConfigured) {
+    const records = await seedFallbackRecords();
+    const email = normalizeEmail(user.emailOrPhone);
+    const nextUser = { ...user, emailOrPhone: email };
+    if (records[email]) {
+      records[email] = { ...records[email], user: nextUser };
+      writeJSON(LOCAL_AUTH_KEYS.records, records);
+    }
+
+    const session = readJSON(LOCAL_AUTH_KEYS.session, null);
+    if (session?.user?.id === user.id) {
+      writeJSON(LOCAL_AUTH_KEYS.session, { ...session, user: nextUser });
+    }
+    return nextUser;
+  }
+
+  const client = requireSupabase();
+  const { data, error } = await client.auth.updateUser({
+    data: {
+      displayName: user.displayName,
+      country: user.country,
+      regionCity: user.regionCity,
+      language: user.language,
+      genderIdentity: user.genderIdentity,
+      ageBand: user.ageBand,
+      role: user.role,
+      experienceLevel: user.experienceLevel,
+      certification: user.certification,
+      setupPreferences: user.setupPreferences || {},
+      profileCompleted: true,
+      initials: user.initials,
+    },
+  });
+
+  if (error) throw error;
+  return userFromSupabase(data.user);
 }
 
 export function subscribeToAuthChanges(onChange) {

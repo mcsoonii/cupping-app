@@ -171,7 +171,7 @@ export function SetupScreen({ setup, setupOptions, errors = {}, formError, onSet
       <Section title="Grinder">
         <ChipSelect label="Brand" value={setup.grinderBrand} options={setupOptions.grinderBrands} error={errors.grinderBrand} onChange={(value) => onSetupChange('grinderBrand', value)} />
         <ChipSelect label="Model" value={setup.grinderModel} options={modelOptions} error={errors.grinderModel} onChange={(value) => onSetupChange('grinderModel', value)} />
-        <SegmentedSelect label="Burr type" value={setup.burrType} options={setupOptions.burrTypes} onChange={(value) => onSetupChange('burrType', value)} />
+        <SegmentedSelect label="Burr type" value={setup.burrType} options={setupOptions.burrTypes} error={errors.burrType} onChange={(value) => onSetupChange('burrType', value)} />
         <ChipSelect label="Setting" value={setup.grindSetting} options={['8.5', '25 clicks', 'Medium-fine', 'Table reference']} recentOptions={setupOptions.recentGrindSettings} error={errors.grindSetting} onChange={(value) => onSetupChange('grindSetting', value)} />
       </Section>
 
@@ -182,7 +182,7 @@ export function SetupScreen({ setup, setupOptions, errors = {}, formError, onSet
         </div>
         {errors.waterType && <small className="segment-error">{errors.waterType}</small>}
         <div className="panel no-margin">
-          <ChipSelect label="Brand / recipe" value={setup.waterBrandRecipe} options={setupOptions.waterRecipes} featuredOptions={setupOptions.favoriteWaterRecipes} recentOptions={setupOptions.recentWaterRecipes} onChange={(value) => onSetupChange('waterBrandRecipe', value)} />
+          <ChipSelect label="Brand / recipe" value={setup.waterBrandRecipe} options={setupOptions.waterRecipes} featuredOptions={setupOptions.favoriteWaterRecipes} recentOptions={setupOptions.recentWaterRecipes} error={errors.waterBrandRecipe} onChange={(value) => onSetupChange('waterBrandRecipe', value)} />
           <StepperField label="TDS" value={chemistry.tds} unit="ppm" min={0} max={600} step={5} error={errors.tds} onChange={(value) => onNestedChange('waterChemistry', 'tds', value)} />
           <StepperField label="Hardness" value={chemistry.hardness} unit="ppm" min={0} max={400} step={5} error={errors.hardness} onChange={(value) => onNestedChange('waterChemistry', 'hardness', value)} />
           <StepperField label="Alkalinity" value={chemistry.alkalinity} unit="ppm" min={0} max={300} step={5} error={errors.alkalinity} onChange={(value) => onNestedChange('waterChemistry', 'alkalinity', value)} />
@@ -194,13 +194,13 @@ export function SetupScreen({ setup, setupOptions, errors = {}, formError, onSet
         <StepperField label="Coffee" value={setup.coffeeDose} unit="g" min={5} max={20} step={0.5} presets={setupOptions.dosePresets} error={errors.coffeeDose} onChange={(value) => onSetupChange('coffeeDose', value)} />
         <StepperField label="Water" value={setup.waterAmount} unit="ml" min={50} max={300} step={5} presets={setupOptions.waterAmountPresets} error={errors.waterAmount} onChange={(value) => onSetupChange('waterAmount', value)} />
         <SegmentedSelect label="Cups per sample" value={setup.cupCount} options={setupOptions.cupCountOptions} error={errors.cupCount} onChange={(value) => onSetupChange('cupCount', value)} />
-        <ChipSelect label="Cup material" value={setup.cupMaterial} options={setupOptions.cupMaterials} allowCustom={false} onChange={(value) => onSetupChange('cupMaterial', value)} />
-        <StepperField label="Cup volume" value={setup.cupVolume} unit="ml" min={100} max={300} step={10} presets={setupOptions.cupVolumes} onChange={(value) => onSetupChange('cupVolume', value)} />
+        <ChipSelect label="Cup material" value={setup.cupMaterial} options={setupOptions.cupMaterials} allowCustom={false} error={errors.cupMaterial} onChange={(value) => onSetupChange('cupMaterial', value)} />
+        <StepperField label="Cup volume" value={setup.cupVolume} unit="ml" min={100} max={300} step={10} presets={setupOptions.cupVolumes} error={errors.cupVolume} onChange={(value) => onSetupChange('cupVolume', value)} />
       </Section>
 
       <Section title="Room & timing">
-        <StepperField label="Room temp" value={setup.roomTemperature} unit=" C" min={10} max={35} step={1} presets={setupOptions.roomTemperaturePresets} onChange={(value) => onSetupChange('roomTemperature', value)} />
-        <StepperField label="Humidity" value={setup.roomHumidity} unit="%" min={10} max={90} step={5} presets={setupOptions.humidityPresets} onChange={(value) => onSetupChange('roomHumidity', value)} />
+        <StepperField label="Room temp" value={setup.roomTemperature} unit=" C" min={10} max={35} step={1} presets={setupOptions.roomTemperaturePresets} error={errors.roomTemperature} onChange={(value) => onSetupChange('roomTemperature', value)} />
+        <StepperField label="Humidity" value={setup.roomHumidity} unit="%" min={10} max={90} step={5} presets={setupOptions.humidityPresets} error={errors.roomHumidity} onChange={(value) => onSetupChange('roomHumidity', value)} />
         <div className="setup-time-row">
           <Field label="Pour start" value={timing.pourStartTime} error={errors.pourStartTime} onChange={(value) => onNestedChange('timing', 'pourStartTime', value)} />
           <button type="button" onClick={() => onNestedChange('timing', 'pourStartTime', currentTime())}>Now</button>
