@@ -8,6 +8,7 @@ export const tabByScreen = {
   chat: 'chat',
   thread: 'chat',
   archive: 'archive',
+  profile: 'profile',
 };
 
 export const screenByTab = {
@@ -15,4 +16,5 @@ export const screenByTab = {
   session: 'session',
   chat: 'chat',
   archive: 'archive',
+  profile: 'profile',
 };

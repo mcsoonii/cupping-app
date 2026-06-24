@@ -45,6 +45,10 @@ export function persistClasses(classes) {
   writeJSON(STORAGE_KEYS.classes, classes);
 }
 
+export function persistUsers(users) {
+  writeJSON(STORAGE_KEYS.users, users);
+}
+
 export function persistSessionSetups(sessionSetups) {
   writeJSON(STORAGE_KEYS.sessionSetups, sessionSetups);
 }

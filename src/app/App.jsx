@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { AppShell } from '../components/AppShell.jsx';
 import { FlavorPicker } from '../components/FlavorPicker.jsx';
 import { analyticsByClass, attrs, classChatRooms as initialChatRooms, classes as initialClasses, evaluationRecords, history, samplesByClass, sampleThreads as initialSampleThreads, sessionSetups as initialSessionSetups, setupOptions, timerLogs, timerPresets, users as initialUsers } from '../data/mockData.js';
-import { initializeLocalData, persistClasses, persistSessionSetups } from '../lib/authStore.js';
-import { restoreAuthSession, signInWithPassword, signOut, signUpWithProfile, subscribeToAuthChanges } from '../lib/authService.js';
+import { initializeLocalData, persistClasses, persistSessionSetups, persistUsers } from '../lib/authStore.js';
+import { restoreAuthSession, signInWithPassword, signOut, signUpWithProfile, subscribeToAuthChanges, updateUserProfile } from '../lib/authService.js';
 import { fetchClassRoomMessages, fetchThreadMessages, sendClassRoomMessage, sendThreadMessage, subscribeToClassRoomMessages, subscribeToThreadMessages } from '../lib/chatService.js';
 import { fetchClassCollaboration, fetchMemberClasses, joinClassByInvite, revealClassSamples, subscribeToClassReveal } from '../lib/classService.js';
 import { isSupabaseConfigured } from '../lib/supabaseClient.js';
@@ -13,6 +13,7 @@ import { LoginScreen, ProfileSetupScreen, SignupScreen, WelcomeScreen } from '..
 import { ChatScreen } from '../screens/ChatScreen.jsx';
 import { ClassesScreen } from '../screens/ClassesScreen.jsx';
 import { EvaluationScreen } from '../screens/EvaluationScreen.jsx';
+import { ProfileEditScreen } from '../screens/ProfileEditScreen.jsx';
 import { ResultsScreen } from '../screens/ResultsScreen.jsx';
 import { SamplesScreen } from '../screens/SamplesScreen.jsx';
 import { SessionScreen } from '../screens/SessionScreen.jsx';
@@ -174,6 +175,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authFieldErrors, setAuthFieldErrors] = useState({});
+  const [profileSaveStatus, setProfileSaveStatus] = useState('');
   const [users, setUsers] = useState(initialUsers);
   const [currentUser, setCurrentUser] = useState(null);
   const [accountDraft, setAccountDraft] = useState({
@@ -504,6 +506,37 @@ export default function App() {
       setScreen('welcome');
     } catch (error) {
       setAuthError(error.message || 'Could not log out.');
+    }
+  }
+
+  async function saveProfileEdit(nextProfile) {
+    const displayName = nextProfile.displayName.trim() || currentUser.displayName;
+    const nextUser = {
+      ...currentUser,
+      displayName,
+      country: nextProfile.country,
+      regionCity: nextProfile.regionCity,
+      language: nextProfile.language,
+      genderIdentity: nextProfile.genderIdentity,
+      ageBand: nextProfile.ageBand,
+      role: nextProfile.role,
+      experienceLevel: nextProfile.experienceLevel,
+      certification: nextProfile.certification,
+      setupPreferences: nextProfile.setupPreferences,
+      initials: initialsFor(displayName),
+    };
+
+    setProfileSaveStatus('Saving...');
+    try {
+      const savedUser = await updateUserProfile(nextUser);
+      const mergedUser = { ...nextUser, ...savedUser, setupPreferences: nextUser.setupPreferences };
+      const nextUsers = mergeAuthUser(users, mergedUser);
+      setCurrentUser(mergedUser);
+      setUsers(nextUsers);
+      persistUsers(nextUsers);
+      setProfileSaveStatus('Saved.');
+    } catch (error) {
+      setProfileSaveStatus(error.message || 'Could not save profile.');
     }
   }
 
@@ -841,6 +874,7 @@ export default function App() {
     thread: <ThreadScreen thread={activeThread} users={users} currentUser={currentUser} blindLocked={activeClassBlindLocked} privateNote={activePrivateNote} onPrivateNoteChange={(value) => updatePrivateThreadNote(activePrivateNoteKey, value)} sendError={threadSendError} onClearSendError={() => setThreadSendError('')} onSendMessage={sendActiveThreadMessage} />,
     results: <ResultsScreen activeClass={activeClass} analytics={activeAnalytics} timerLog={timerLogs[activeClass.id] || []} users={users} currentUser={currentUser} scoreColor={scoreColor} blindLocked={activeClassBlindLocked} />,
     archive: <ArchiveScreen history={history} scoreColor={scoreColor} />,
+    profile: <ProfileEditScreen currentUser={currentUser} saveStatus={profileSaveStatus} onSave={saveProfileEdit} />,
   };
 
   return (
