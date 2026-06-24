@@ -40,13 +40,17 @@ function classFromRow(row, currentUserId) {
     inviteCode: cls.invite_code || cls.inviteCode || '',
     name: cls.name || cls.title || 'Untitled class',
     hostUserId: cls.host_user_id || cls.hostUserId,
+    adminUserIds: cls.admin_user_ids || cls.adminUserIds || [],
     date: cls.date || cls.starts_at || cls.created_at || 'Scheduled',
     status: cls.status || 'upcoming',
+    blindMode: cls.blind_mode ?? cls.blindMode,
     samples: cls.sample_count || cls.samples || 0,
     done: cls.completed_sample_count || cls.done || 0,
-    participants: participantIds.includes(currentUserId) ? participantIds : [...participantIds, currentUserId],
+    participants: participantIds,
     role,
     avg: cls.average_score || cls.avg || null,
+    revealedAt: cls.revealed_at || cls.revealedAt || null,
+    revealedBy: cls.revealed_by || cls.revealedBy || null,
   };
 }
 
@@ -75,9 +79,15 @@ function threadFromRow(row) {
 function ensureMockAccess(classes, user) {
   if (!user) return [];
   return classes
-    .map((cls) => cls.id === 'c1' && !cls.participants.includes(user.id)
-      ? { ...cls, participants: [...cls.participants, user.id] }
-      : cls)
+    .map((cls) => {
+      if (cls.id !== 'c1') return cls;
+
+      return {
+        ...cls,
+        participants: cls.participants.includes(user.id) ? cls.participants : [...cls.participants, user.id],
+        adminUserIds: [...new Set([...(cls.adminUserIds || []), user.id])],
+      };
+    })
     .filter((cls) => cls.participants.includes(user.id));
 }
 
@@ -104,6 +114,9 @@ export async function fetchMemberClasses(user) {
         sample_count,
         completed_sample_count,
         average_score,
+        blind_mode,
+        revealed_at,
+        revealed_by,
         participants:class_participants ( user_id, role )
       )
     `)
@@ -124,7 +137,7 @@ export async function joinClassByInvite(input, user) {
     return { class: { ...match, participants: [...match.participants, user.id] }, alreadyJoined: false };
   }
 
-  const { data, error } = await supabase.rpc('join_class_by_invite', { invite_input: normalized });
+  const { data, error } = await supabase.rpc('join_class_by_invite', { invite_input: String(input || '').trim() });
   if (error) throw error;
 
   const joined = Array.isArray(data) ? data[0] : data;
@@ -164,5 +177,59 @@ export async function fetchClassCollaboration(classId) {
     chatRoom: roomData ? chatRoomFromRow(roomData) : null,
     sampleThreads: Object.fromEntries((threadData || []).map((row) => [row.id, threadFromRow(row)])),
     users: {},
+  };
+}
+
+export async function revealClassSamples(classId, user) {
+  if (!classId) throw new Error('Class unavailable.');
+
+  if (!isSupabaseConfigured) {
+    return {
+      classId,
+      revealedAt: new Date().toISOString(),
+      revealedBy: user.id,
+    };
+  }
+
+  const { data, error } = await supabase.rpc('reveal_class_samples', { target_class_id: classId });
+  if (error) throw error;
+
+  const reveal = Array.isArray(data) ? data[0] : data;
+  if (!reveal) throw new Error('Could not reveal samples.');
+
+  return {
+    classId: reveal.class_id || reveal.classId || classId,
+    revealedAt: reveal.revealed_at || reveal.revealedAt,
+    revealedBy: reveal.revealed_by || reveal.revealedBy,
+  };
+}
+
+export function subscribeToClassReveal(classId, onReveal) {
+  if (!classId || !isSupabaseConfigured) return () => {};
+
+  const channel = supabase
+    .channel(`class-reveal:${classId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'classes',
+        filter: `id=eq.${classId}`,
+      },
+      (payload) => {
+        const row = payload.new;
+        if (!row?.revealed_at) return;
+        onReveal({
+          classId: row.id,
+          revealedAt: row.revealed_at,
+          revealedBy: row.revealed_by,
+        });
+      },
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
   };
 }

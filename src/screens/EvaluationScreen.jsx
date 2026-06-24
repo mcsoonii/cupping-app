@@ -1,9 +1,9 @@
 import { FlavorChip } from '../components/FlavorChip.jsx';
 import { ScoreSlider } from '../components/ScoreSlider.jsx';
 
-export function EvaluationScreen({ activeClass, activeSample, sample, evaluation, attrs, scores, selectedFlavors, qualities, total, scoreColor, onScore, onQuality, onRemoveFlavor, onOpenFlavorPicker, onNavigate }) {
+export function EvaluationScreen({ activeClass, activeSample, sample, evaluation, blindLocked, attrs, scores, selectedFlavors, qualities, total, scoreColor, onScore, onQuality, onRemoveFlavor, onOpenFlavorPicker, onNavigate }) {
   const metadata = sample?.metadata || {};
-  const isBlindLocked = evaluation?.blindMode !== false && !evaluation?.revealTime;
+  const isBlindLocked = blindLocked ?? (evaluation?.blindMode !== false && !evaluation?.revealTime);
   const descriptive = evaluation?.descriptive;
   const affective = evaluation?.affective;
   const discussion = evaluation?.discussion;
