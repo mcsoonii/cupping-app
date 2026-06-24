@@ -43,6 +43,7 @@ const emptyClass = {
   hostUserId: '',
   date: '',
   status: 'upcoming',
+  inputLevel: 'standard',
   samples: 0,
   done: 0,
   participants: [],
@@ -554,7 +555,7 @@ export default function App() {
   }
 
   function validateActiveSetup() {
-    const fieldErrors = validateSessionSetup(activeSetup);
+    const fieldErrors = validateSessionSetup(activeSetup, activeClass.inputLevel);
     setSetupErrors(fieldErrors);
 
     if (hasErrors(fieldErrors)) {
@@ -790,6 +791,7 @@ export default function App() {
       host: users[cls.hostUserId]?.displayName || 'Host',
       parts: cls.participants.map((userId) => users[userId]?.initials).filter(Boolean),
       role: membershipRoleFor(cls, currentUser),
+      inputLevel: cls.inputLevel || 'standard',
     }));
   const activeClass = visibleClasses.find((cls) => cls.id === activeClassId) || visibleClasses[0] || emptyClass;
   const activeSamples = samplesByClass[activeClass.id] || [];
