@@ -12,6 +12,8 @@ function formatMessageTime(value) {
 function messageFromRow(row) {
   return {
     id: row.id,
+    roomId: row.room_id || row.roomId || null,
+    threadId: row.thread_id || row.threadId || null,
     userId: row.author_id || row.userId,
     text: row.body || row.text || '',
     time: formatMessageTime(row.created_at || row.time),
@@ -40,7 +42,7 @@ export async function fetchClassRoomMessages(roomId, fallbackMessages = []) {
 
   const { data, error } = await supabase
     .from('chat_messages')
-    .select('id, author_id, body, created_at')
+    .select('id, room_id, thread_id, author_id, body, created_at')
     .eq('room_id', roomId)
     .order('created_at', { ascending: true });
 
@@ -57,7 +59,7 @@ export async function fetchThreadMessages(threadId, fallbackMessages = []) {
 
   const { data, error } = await supabase
     .from('chat_messages')
-    .select('id, author_id, body, created_at')
+    .select('id, room_id, thread_id, author_id, body, created_at')
     .eq('thread_id', threadId)
     .order('created_at', { ascending: true });
 
@@ -77,7 +79,7 @@ export async function sendClassRoomMessage(roomId, body, currentUser) {
   const { data, error } = await supabase
     .from('chat_messages')
     .insert({ room_id: roomId, author_id: currentUser.id, body: text })
-    .select('id, author_id, body, created_at')
+    .select('id, room_id, thread_id, author_id, body, created_at')
     .single();
 
   if (error) throw error;
@@ -96,9 +98,56 @@ export async function sendThreadMessage(threadId, body, currentUser) {
   const { data, error } = await supabase
     .from('chat_messages')
     .insert({ thread_id: threadId, author_id: currentUser.id, body: text })
-    .select('id, author_id, body, created_at')
+    .select('id, room_id, thread_id, author_id, body, created_at')
     .single();
 
   if (error) throw error;
   return messageFromRow(data);
+}
+
+export function subscribeToClassRoomMessages(roomId, onMessage) {
+  if (!roomId || !isSupabaseConfigured) return () => {};
+
+  const channel = supabase
+    .channel(`class-room-messages:${roomId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'chat_messages',
+        filter: `room_id=eq.${roomId}`,
+      },
+      (payload) => onMessage(messageFromRow(payload.new)),
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+export function subscribeToThreadMessages(threadIds, onMessage) {
+  const ids = [...new Set((threadIds || []).filter(Boolean))];
+  if (ids.length === 0 || !isSupabaseConfigured) return () => {};
+
+  const channels = ids.map((threadId) => supabase
+    .channel(`sample-thread-messages:${threadId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'chat_messages',
+        filter: `thread_id=eq.${threadId}`,
+      },
+      (payload) => onMessage(messageFromRow(payload.new)),
+    )
+    .subscribe());
+
+  return () => {
+    channels.forEach((channel) => {
+      supabase.removeChannel(channel);
+    });
+  };
 }

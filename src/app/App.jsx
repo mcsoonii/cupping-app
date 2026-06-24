@@ -4,7 +4,7 @@ import { FlavorPicker } from '../components/FlavorPicker.jsx';
 import { analyticsByClass, attrs, classChatRooms as initialChatRooms, classes as initialClasses, evaluationRecords, history, samplesByClass, sampleThreads as initialSampleThreads, sessionSetups as initialSessionSetups, setupOptions, timerLogs, timerPresets, users as initialUsers } from '../data/mockData.js';
 import { initializeLocalData, persistClasses, persistSessionSetups } from '../lib/authStore.js';
 import { restoreAuthSession, signInWithPassword, signOut, signUpWithProfile, subscribeToAuthChanges } from '../lib/authService.js';
-import { fetchClassRoomMessages, fetchThreadMessages, sendClassRoomMessage, sendThreadMessage } from '../lib/chatService.js';
+import { fetchClassRoomMessages, fetchThreadMessages, sendClassRoomMessage, sendThreadMessage, subscribeToClassRoomMessages, subscribeToThreadMessages } from '../lib/chatService.js';
 import { fetchClassCollaboration, fetchMemberClasses, joinClassByInvite } from '../lib/classService.js';
 import { isSupabaseConfigured } from '../lib/supabaseClient.js';
 import { hasErrors, validateLogin, validateProfile, validateSessionSetup, validateSignup } from '../lib/validation.js';
@@ -70,6 +70,14 @@ function nextActiveClassId(memberClasses, currentClassId, user) {
   }
 
   return memberClasses.find((cls) => isClassParticipant(cls, user))?.id || '';
+}
+
+function appendMessage(messages = [], message) {
+  if (!message?.id || messages.some((item) => item.id === message.id)) {
+    return messages;
+  }
+
+  return [...messages, message];
 }
 
 export default function App() {
@@ -195,6 +203,7 @@ export default function App() {
     if (!memberClass) return;
 
     let active = true;
+    let unsubscribeRealtime = () => {};
     fetchClassCollaboration(activeClassId).then(async (collaboration) => {
       if (!active) return;
 
@@ -224,10 +233,50 @@ export default function App() {
       }
       setSampleThreads((current) => ({ ...current, ...threadsWithMessages }));
       setUsers((current) => ({ ...current, ...collaboration.users }));
+
+      const threadIds = Object.values(threadsWithMessages).map((thread) => thread.id);
+      const unsubscribeRoom = subscribeToClassRoomMessages(collaboration.chatRoom?.id, (message) => {
+        if (!active || message.roomId !== collaboration.chatRoom?.id) return;
+
+        setChatRooms((current) => {
+          const room = current[message.roomId];
+          if (!room || room.classId !== activeClassId) return current;
+
+          return {
+            ...current,
+            [message.roomId]: {
+              ...room,
+              messages: appendMessage(room.messages, message),
+            },
+          };
+        });
+      });
+      const unsubscribeThreads = subscribeToThreadMessages(threadIds, (message) => {
+        if (!active || !threadsWithMessages[message.threadId]) return;
+
+        setSampleThreads((current) => {
+          const thread = current[message.threadId];
+          if (!thread || thread.classId !== activeClassId) return current;
+
+          return {
+            ...current,
+            [message.threadId]: {
+              ...thread,
+              messages: appendMessage(thread.messages, message),
+            },
+          };
+        });
+      });
+
+      unsubscribeRealtime = () => {
+        unsubscribeRoom();
+        unsubscribeThreads();
+      };
     }).catch((error) => setInviteError(error.message || 'Could not load class room.'));
 
     return () => {
       active = false;
+      unsubscribeRealtime();
     };
   }, [activeClassId, classes, currentUser]);
 
@@ -503,7 +552,7 @@ export default function App() {
         ...current,
         [room.id]: {
           ...room,
-          messages: [...(current[room.id]?.messages || room.messages || []), message],
+          messages: appendMessage(current[room.id]?.messages || room.messages, message),
         },
       }));
       setChatSendError('');
@@ -519,6 +568,12 @@ export default function App() {
 
     setThreadSendError('');
 
+    if (activeClassBlindLocked) {
+      const message = 'Sample discussion is locked until reveal.';
+      setThreadSendError(message);
+      throw new Error(message);
+    }
+
     if (!activeClass || !thread || thread.classId !== activeClass.id) {
       const message = 'Join a class before opening that room.';
       setThreadSendError(message);
@@ -531,7 +586,7 @@ export default function App() {
         ...current,
         [thread.id]: {
           ...thread,
-          messages: [...(current[thread.id]?.messages || thread.messages || []), message],
+          messages: appendMessage(current[thread.id]?.messages || thread.messages, message),
         },
       }));
       setThreadSendError('');
